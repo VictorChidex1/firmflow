@@ -77,3 +77,21 @@ export function parseFirebaseEnv(source: FirebaseEnvSource): FirebaseEnvParseRes
 
   return { ok: true, config, useEmulators: trimmed(source.useEmulators) === 'true' }
 }
+
+/** Reads the public `VITE_FIREBASE_*` variables from the Vite environment. */
+export function readFirebaseEnv(): FirebaseEnvSource {
+  return {
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    appId: import.meta.env.VITE_FIREBASE_APP_ID,
+    useEmulators: import.meta.env.VITE_USE_EMULATORS,
+  }
+}
+
+/** True when the public Firebase web config is present. Does not initialize the SDK. */
+export function isFirebaseConfigured(): boolean {
+  return parseFirebaseEnv(readFirebaseEnv()).ok
+}

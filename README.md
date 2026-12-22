@@ -50,7 +50,14 @@ variables — Vite exposes them to the browser bundle.
 
 `VITE_APP_ENV` (development \| staging \| production) can override the mode-derived environment.
 `src/lib/env.ts` resolves it; `src/lib/firebase/` reads the `VITE_FIREBASE_*` variables lazily via
-`getFirebase()` and never initializes the SDK at import time.
+`getFirebase()` and never initializes the SDK at import time. When the config is present the app
+starts Firebase once via `startFirebaseIfConfigured()` (dynamically imported so public pages stay
+light); without config the app still runs.
+
+> **Firebase project:** `firmflow-c21a0` is the **production** Firebase project. Local `.env.local`
+> (git-ignored) holds its public web config; `VITE_USE_EMULATORS=false`. Before any
+> Firestore/Storage/Auth data work, create a separate development project and use the Emulator
+> Suite so local testing never writes production data.
 
 ## Project structure
 
