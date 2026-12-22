@@ -8,17 +8,113 @@ import { FollowUpsPage } from '@/features/follow-ups/FollowUpsPage'
 import { LeadsPage } from '@/features/leads/LeadsPage'
 import { NotFoundPage } from '@/features/not-found/NotFoundPage'
 import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
+import { HomePage } from '@/features/public-site/home/HomePage'
+import { PublicLayout } from '@/features/public-site/layout/PublicLayout'
+import { UpcomingPage } from '@/features/public-site/shared/UpcomingPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { TasksPage } from '@/features/tasks/TasksPage'
 import { TeamPage } from '@/features/team/TeamPage'
 
+export interface InterimPublicPage {
+  path: string
+  title: string
+  description: string
+}
+
 /**
- * Route table, exported separately from the browser router so tests can mount it
- * with a memory router.
+ * Public routes that belong to later phases (Public Website Phase 2, or the
+ * application/auth phases for Sign In, Client Login and Start Free Trial).
+ * Each resolves to one honest "coming in a later phase" page so the Phase 1
+ * header, footer and CTAs never contain dead links.
+ */
+export const INTERIM_PUBLIC_PAGES: InterimPublicPage[] = [
+  {
+    path: 'product',
+    title: 'Product',
+    description:
+      'A detailed tour of the Firm Workspace, Client Portal, onboarding workflows, document requests and automation.',
+  },
+  {
+    path: 'solutions',
+    title: 'Solutions',
+    description:
+      'How accounting and bookkeeping firms use FirmFlow to organize leads, onboarding, documents and daily operations.',
+  },
+  {
+    path: 'pricing',
+    title: 'Pricing',
+    description:
+      'Monthly and annual FirmFlow subscription plans in USD, with plan limits and comparisons.',
+  },
+  {
+    path: 'about',
+    title: 'About',
+    description:
+      'Why FirmFlow exists, the problem it is built to solve and its relationship with CV Digitals.',
+  },
+  {
+    path: 'demo',
+    title: 'Live Demo',
+    description:
+      'Explore a fictional sample firm workspace and Client Portal — no registration or email required.',
+  },
+  {
+    path: 'contact',
+    title: 'Contact',
+    description:
+      'General and business enquiries about FirmFlow and custom software work with CV Digitals.',
+  },
+  {
+    path: 'privacy',
+    title: 'Privacy Policy',
+    description:
+      'How FirmFlow collects, uses, stores and retains personal and business information.',
+  },
+  {
+    path: 'terms',
+    title: 'Terms of Service',
+    description: 'The terms governing access to and use of FirmFlow.',
+  },
+  {
+    path: 'login',
+    title: 'Sign In',
+    description:
+      'Firm Workspace sign-in for accounting firm owners, administrators, managers and staff.',
+  },
+  {
+    path: 'client/login',
+    title: 'Client Login',
+    description: 'Dedicated Client Portal sign-in for clients of firms using FirmFlow.',
+  },
+  {
+    path: 'register',
+    title: 'Start Free Trial',
+    description:
+      'Create your firm’s own FirmFlow account, set up its workspace and begin a free trial.',
+  },
+]
+
+/**
+ * Route table, exported separately from the browser router so tests can mount
+ * it with a memory router.
+ *
+ * `/` is the public website; the authenticated Firm Workspace lives under `/app`.
  */
 export const appRoutes: RouteObject[] = [
   {
-    path: '/',
+    element: <PublicLayout />,
+    errorElement: <RouteErrorPage />,
+    children: [
+      { index: true, element: <HomePage /> },
+      ...INTERIM_PUBLIC_PAGES.map((page) => ({
+        path: page.path,
+        element: <UpcomingPage title={page.title} description={page.description} />,
+      })),
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+  {
+    path: 'app',
     element: <AppShell />,
     errorElement: <RouteErrorPage />,
     children: [

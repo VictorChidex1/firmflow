@@ -5,9 +5,9 @@ onboarding → tasks & follow-ups → dashboard. Built with React + Vite + TypeS
 (Hosting, Auth, Firestore, Cloud Functions 2nd gen, App Check; Cloud Storage only when document
 upload is approved).
 
-> **Status:** Phase 1 — foundation and design system. Business modules, authentication, Firebase
-> projects/emulators, and Cloud Functions arrive in later phases. Placeholder screens contain no
-> fake records.
+> **Status:** Phase 1 foundation and design system, plus Public Website Phase 1 (the public
+> homepage at `/`). Business modules, authentication, Firebase projects/emulators, and Cloud
+> Functions arrive in later phases. Placeholder screens contain no fake records.
 
 ## Requirements
 
@@ -58,19 +58,37 @@ variables — Vite exposes them to the browser bundle.
 src/
   app/            router, providers, layouts (AppShell, SidebarNav, Topbar)
   components/     ui/ (shadcn/ui), common/, feedback/, forms/, tables/, dialogs/
-  features/       dashboard, leads, clients, onboarding, tasks, follow-ups, team, settings, not-found
-  lib/            firebase/ (single init module), env.ts, navigation.ts, utils.ts
+  features/       public-site (layout, home, previews, shared), dashboard, leads, clients,
+                  onboarding, tasks, follow-ups, team, settings, not-found
+  lib/            firebase/ (single init module), env.ts, navigation.ts, seo.ts, utils.ts
   test/           setup, render helpers, synthetic fixtures, test suites
 packages/shared/  contracts, Zod schemas, constants, types shared with Cloud Functions (no React/DOM/Firebase imports)
 ```
 
+## Routes
+
+| Route                                                                                                                  | Surface                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `/`                                                                                                                    | Public homepage (ten sections under `PublicLayout`)                                     |
+| `/product`, `/solutions`, `/pricing`, `/about`, `/demo`, `/contact`, `/privacy`, `/terms`                              | Honest interim "coming in a later phase" pages until Public Website Phase 2 builds them |
+| `/login`, `/register`, `/client/login`                                                                                 | Interim account-entry pages until the authentication phases exist                       |
+| `/app`, `/app/leads`, `/app/clients`, `/app/onboarding`, `/app/tasks`, `/app/follow-ups`, `/app/team`, `/app/settings` | Firm Workspace shell (moved under `/app`)                                               |
+| `*`                                                                                                                    | Not-found page                                                                          |
+
 - **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`) + shadcn/ui primitives in `src/components/ui`.
-- **UI conventions:** `PageHeader` for every page; `EmptyState` / `ErrorState` / `LoadingState` /
-  `PageSkeleton` for all async states; `FormField` for labelled inputs; `DataTable` for bounded
-  tables with loading/error/empty states; `ConfirmDialog` for destructive confirmations;
-  toasts via `sonner` (`AppProviders`); status always pairs colour with text (`StatusBadge`).
-- **Navigation:** Overview, Leads, Clients, Onboarding, Tasks, Follow-ups, Team, Settings.
-  Automation is hidden until Phase 7; Documents is omitted while document upload is deferred.
+  The public site and the app share the same FirmFlow design tokens (navy `#031029`, blue
+  `#164BFF`, canvas `#F7F9FC`, state families).
+- **UI conventions:** `PageHeader` for every app page; `SectionHeading` / `SectionContainer` /
+  `PageContainer` for public sections; `EmptyState` / `ErrorState` / `PermissionState` /
+  `LoadingState` / `PageSkeleton` for all async states; `FormField` for labelled inputs;
+  `DataTable` for bounded tables with loading/error/empty states; `ConfirmDialog` for destructive
+  confirmations; toasts via `sonner` (`AppProviders`); status always pairs colour with text
+  (`StatusBadge`). Product previews on the homepage are coded, clearly labelled illustrative
+  mockups with synthetic data (`ProductPreviewFrame`).
+- **Navigation:** Firm Workspace nav: Overview, Leads, Clients, Onboarding, Tasks, Follow-ups,
+  Team, Settings (under `/app`). Automation is hidden until Phase 7; Documents is omitted while
+  document upload is deferred. Public nav: Product, Solutions, Pricing, About, Sign In,
+  Client Login, Explore Live Demo, Start Free Trial.
 
 ## Testing conventions
 

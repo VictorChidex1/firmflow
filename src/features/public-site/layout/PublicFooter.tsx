@@ -1,0 +1,67 @@
+import { Link } from 'react-router-dom'
+
+import { PageContainer } from '../shared/PageContainer'
+import { PUBLIC_FOOTER_GROUPS } from './publicNav'
+
+/** Evaluated once at module scope so the component render stays pure. */
+const COPYRIGHT_YEAR = new Date().getFullYear()
+
+/**
+ * Shared public footer. Contains only verified facts — no invented address,
+ * phone number, support email or social profiles.
+ */
+export function PublicFooter() {
+  return (
+    <footer className="border-t border-border bg-surface-default">
+      <PageContainer className="py-12 sm:py-14">
+        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))]">
+          <div className="space-y-4">
+            <Link
+              to="/"
+              className="inline-flex items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <img
+                src="/images/firmflow-logo.png"
+                alt="FirmFlow"
+                width={2172}
+                height={724}
+                className="h-8 w-auto"
+              />
+            </Link>
+            <p className="max-w-sm text-sm leading-relaxed text-text-secondary">
+              Operations software for accounting and bookkeeping firms — connecting leads, client
+              onboarding, documents and daily operations in one workspace.
+            </p>
+          </div>
+
+          {PUBLIC_FOOTER_GROUPS.map((group) => (
+            <nav key={group.title} aria-label={`${group.title} links`} className="space-y-3">
+              <p className="text-xs font-semibold tracking-wider text-text-muted uppercase">
+                {group.title}
+              </p>
+              <ul className="space-y-2">
+                {group.links.map((link) => (
+                  <li key={link.to}>
+                    <Link
+                      to={link.to}
+                      className="rounded-sm text-sm text-text-secondary transition-colors hover:text-brand-blue focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
+        </div>
+
+        <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs leading-relaxed text-text-muted sm:flex-row sm:items-center sm:justify-between">
+          <p>© {COPYRIGHT_YEAR} CV Digitals. FirmFlow is a product of CV Digitals.</p>
+          <p>
+            FirmFlow organizes firm operations; it does not provide accounting, tax or legal advice.
+          </p>
+        </div>
+      </PageContainer>
+    </footer>
+  )
+}

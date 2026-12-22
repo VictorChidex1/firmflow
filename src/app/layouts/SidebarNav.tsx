@@ -63,7 +63,7 @@ export function SidebarNav({ onNavigate }: SidebarNavProps) {
     <div className="flex h-full flex-col">
       <div className="flex h-16 shrink-0 items-center border-b border-sidebar-border px-5">
         <Link
-          to="/"
+          to="/app"
           onClick={onNavigate}
           className="inline-flex items-center rounded-md focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
         >

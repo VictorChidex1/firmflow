@@ -15,9 +15,9 @@ const EXPECTED_NAV_LABELS = [
   'Settings',
 ]
 
-describe('app shell and routing', () => {
+describe('Firm Workspace shell and routing (/app)', () => {
   it('renders the shell with every confirmed V1 navigation item', async () => {
-    renderApp('/')
+    renderApp('/app')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
 
@@ -28,7 +28,7 @@ describe('app shell and routing', () => {
   })
 
   it('keeps Automation and Documents out of navigation until their phases exist', async () => {
-    renderApp('/')
+    renderApp('/app')
 
     const nav = await screen.findByRole('navigation', { name: 'Primary navigation' })
     expect(within(nav).queryByRole('link', { name: /automation/i })).not.toBeInTheDocument()
@@ -37,7 +37,7 @@ describe('app shell and routing', () => {
 
   it('navigates to a module placeholder and marks the link as current', async () => {
     const user = userEvent.setup()
-    renderApp('/')
+    renderApp('/app')
 
     const nav = await screen.findByRole('navigation', { name: 'Primary navigation' })
     await user.click(within(nav).getByRole('link', { name: 'Leads' }))
@@ -49,13 +49,13 @@ describe('app shell and routing', () => {
 
   it('renders an honest placeholder for every module route', async () => {
     const routes: Array<[string, string]> = [
-      ['/leads', 'Leads'],
-      ['/clients', 'Clients'],
-      ['/onboarding', 'Onboarding'],
-      ['/tasks', 'Tasks'],
-      ['/follow-ups', 'Follow-ups'],
-      ['/team', 'Team'],
-      ['/settings', 'Settings'],
+      ['/app/leads', 'Leads'],
+      ['/app/clients', 'Clients'],
+      ['/app/onboarding', 'Onboarding'],
+      ['/app/tasks', 'Tasks'],
+      ['/app/follow-ups', 'Follow-ups'],
+      ['/app/team', 'Team'],
+      ['/app/settings', 'Settings'],
     ]
 
     for (const [path, heading] of routes) {
@@ -66,15 +66,15 @@ describe('app shell and routing', () => {
     }
   })
 
-  it('shows a not-found page for unknown routes with a way back', async () => {
-    renderApp('/does-not-exist')
+  it('shows a not-found page for unknown app routes with a way back', async () => {
+    renderApp('/app/does-not-exist')
 
     expect(await screen.findByText('Page not found')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Back to overview' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/')
   })
 
   it('uses the brand logo and static firm context without exposing fake controls', async () => {
-    renderApp('/')
+    renderApp('/app')
 
     expect(await screen.findByRole('img', { name: 'FirmFlow' })).toHaveAttribute(
       'src',
@@ -87,7 +87,7 @@ describe('app shell and routing', () => {
   })
 
   it('leads the overview with attention items and shows no invented metrics', async () => {
-    renderApp('/')
+    renderApp('/app')
 
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Needs attention' }),

@@ -17,7 +17,7 @@ export function RouteErrorPage() {
             href="/"
             className="text-sm font-medium text-brand-blue underline underline-offset-4 hover:text-brand-blue-hover hover:no-underline"
           >
-            Return to overview
+            Return to home
           </a>
         }
         className="w-full max-w-lg"
