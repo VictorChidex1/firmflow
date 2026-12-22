@@ -21,10 +21,10 @@ export function PublicFooter() {
               className="inline-flex items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <img
-                src="/images/firmflow-logo.png"
+                src="/images/firmflow-logo-trimmed.png"
                 alt="FirmFlow"
-                width={2172}
-                height={724}
+                width={1665}
+                height={357}
                 className="h-8 w-auto"
               />
             </Link>

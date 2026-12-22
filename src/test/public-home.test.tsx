@@ -99,7 +99,7 @@ describe('public header, footer, and mobile navigation', () => {
     const header = screen.getByRole('banner')
     expect(within(header).getByRole('img', { name: 'FirmFlow' })).toHaveAttribute(
       'src',
-      '/images/firmflow-logo.png',
+      '/images/firmflow-logo-trimmed.png',
     )
 
     const nav = within(header).getByRole('navigation', { name: 'Public site' })
@@ -181,6 +181,58 @@ describe('public header, footer, and mobile navigation', () => {
     await waitFor(() => {
       expect(trigger).toHaveFocus()
     })
+  })
+})
+
+describe('interactive hero product stage', () => {
+  it('switches between the connected, Firm Workspace, and Client Portal previews', async () => {
+    const user = userEvent.setup()
+    renderApp('/')
+
+    const hero = document.getElementById('hero') as HTMLElement
+    const group = within(hero).getByRole('group', { name: 'Product preview view' })
+    const connected = within(group).getByRole('button', { name: 'Connected view' })
+    const workspace = within(group).getByRole('button', { name: 'Firm Workspace' })
+    const portal = within(group).getByRole('button', { name: 'Client Portal' })
+    const figureCaptions = () =>
+      Array.from(hero.querySelectorAll('figure figcaption')).map(
+        (caption) => caption.textContent ?? '',
+      )
+
+    // Default: connected view = workspace preview + floating portal update card.
+    expect(connected).toHaveAttribute('aria-pressed', 'true')
+    expect(workspace).toHaveAttribute('aria-pressed', 'false')
+    expect(portal).toHaveAttribute('aria-pressed', 'false')
+    expect(figureCaptions().join(' | ')).toMatch(/Firm Workspace — Overview/)
+    expect(figureCaptions().join(' | ')).not.toMatch(/Client Portal\. Illustrative/)
+    expect(within(hero).getByText('Client Portal updated')).toBeInTheDocument()
+
+    await user.click(portal)
+    expect(portal).toHaveAttribute('aria-pressed', 'true')
+    expect(connected).toHaveAttribute('aria-pressed', 'false')
+    expect(figureCaptions().join(' | ')).toMatch(/Client Portal\. Illustrative/)
+    expect(figureCaptions().join(' | ')).not.toMatch(/Firm Workspace — Overview/)
+    expect(within(hero).queryByText('Client Portal updated')).not.toBeInTheDocument()
+
+    await user.click(workspace)
+    expect(workspace).toHaveAttribute('aria-pressed', 'true')
+    expect(portal).toHaveAttribute('aria-pressed', 'false')
+    expect(figureCaptions().join(' | ')).toMatch(/Firm Workspace — Overview/)
+    expect(figureCaptions().join(' | ')).not.toMatch(/Client Portal\. Illustrative/)
+    expect(within(hero).queryByText('Client Portal updated')).not.toBeInTheDocument()
+
+    await user.click(connected)
+    expect(connected).toHaveAttribute('aria-pressed', 'true')
+    expect(figureCaptions().join(' | ')).toMatch(/Firm Workspace — Overview/)
+    expect(within(hero).getByText('Client Portal updated')).toBeInTheDocument()
+  })
+
+  it('shows truthful hero highlights and no dead controls', async () => {
+    renderApp('/')
+
+    const hero = document.getElementById('hero') as HTMLElement
+    expect(within(hero).getByText('Live demo — no account needed')).toBeInTheDocument()
+    expect(within(hero).getByText('Firm-scoped access & roles')).toBeInTheDocument()
   })
 })
 
