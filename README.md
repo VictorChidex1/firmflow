@@ -1,32 +1,86 @@
-# React + TypeScript + Vite
+# FirmFlow
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Multi-tenant operations platform for bookkeeping and accounting firms: leads → clients →
+onboarding → tasks & follow-ups → dashboard. Built with React + Vite + TypeScript on Firebase
+(Hosting, Auth, Firestore, Cloud Functions 2nd gen, App Check; Cloud Storage only when document
+upload is approved).
 
-Currently, two official plugins are available:
+> **Status:** Phase 1 — foundation and design system. Business modules, authentication, Firebase
+> projects/emulators, and Cloud Functions arrive in later phases. Placeholder screens contain no
+> fake records.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Requirements
 
-## React Compiler
+- **Node.js 22** for parity with the Cloud Functions runtime (`.nvmrc` = `22`). Vite 8 requires a
+  modern Node; Node 26 also works for the web toolchain.
+- npm (lockfile checked in)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Getting started
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+cp .env.example .env.local   # optional for the Phase 1 UI; required before Firebase is used
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+`.env.local` is git-ignored. Fill in the public Firebase web app configuration when a Firebase
+project exists (Phase 2). Never place service-account keys or provider secrets in `VITE_*`
+variables — Vite exposes them to the browser bundle.
+
+## Scripts
+
+| Script                            | Purpose                                                 |
+| --------------------------------- | ------------------------------------------------------- |
+| `npm run dev`                     | Start the Vite dev server (mode `development`)          |
+| `npm run build`                   | Type-check (`tsc -b`) and build production assets       |
+| `npm run build:staging`           | Build with `--mode staging` for the staging environment |
+| `npm run preview`                 | Preview the built app locally                           |
+| `npm run typecheck`               | Strict TypeScript project check                         |
+| `npm run lint`                    | Oxlint                                                  |
+| `npm run format` / `format:check` | Prettier write / verify                                 |
+| `npm test` / `npm run test:watch` | Vitest unit/component tests                             |
+
+## Environments
+
+| Environment | How                                      | Notes                                                                               |
+| ----------- | ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| development | `npm run dev` (mode `development`)       | Emulator connection only when `VITE_USE_EMULATORS=true`; badge shown in the top bar |
+| staging     | `npm run build:staging` (mode `staging`) | Badge shown in the top bar                                                          |
+| production  | `npm run build` (mode `production`)      | No environment badge                                                                |
+
+`VITE_APP_ENV` (development \| staging \| production) can override the mode-derived environment.
+`src/lib/env.ts` resolves it; `src/lib/firebase/` reads the `VITE_FIREBASE_*` variables lazily via
+`getFirebase()` and never initializes the SDK at import time.
+
+## Project structure
+
+```text
+src/
+  app/            router, providers, layouts (AppShell, SidebarNav, Topbar)
+  components/     ui/ (shadcn/ui), common/, feedback/, forms/, tables/, dialogs/
+  features/       dashboard, leads, clients, onboarding, tasks, follow-ups, team, settings, not-found
+  lib/            firebase/ (single init module), env.ts, navigation.ts, utils.ts
+  test/           setup, render helpers, synthetic fixtures, test suites
+packages/shared/  contracts, Zod schemas, constants, types shared with Cloud Functions (no React/DOM/Firebase imports)
+```
+
+- **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`) + shadcn/ui primitives in `src/components/ui`.
+- **UI conventions:** `PageHeader` for every page; `EmptyState` / `ErrorState` / `LoadingState` /
+  `PageSkeleton` for all async states; `FormField` for labelled inputs; `DataTable` for bounded
+  tables with loading/error/empty states; `ConfirmDialog` for destructive confirmations;
+  toasts via `sonner` (`AppProviders`); status always pairs colour with text (`StatusBadge`).
+- **Navigation:** Overview, Leads, Clients, Onboarding, Tasks, Follow-ups, Team, Settings.
+  Automation is hidden until Phase 7; Documents is omitted while document upload is deferred.
+
+## Testing conventions
+
+- Vitest runs in `jsdom` with Testing Library; setup lives in `src/test/setup.ts`.
+- `renderApp(path)` mounts the real route table with a memory router; `renderWithProviders(ui)`
+  wraps single components.
+- **Synthetic fixtures only** (`src/test/fixtures/synthetic.ts`): invented names, `*.example.invalid`
+  emails, clearly labelled. Never use real customer, prospect, or client data in tests or fixtures.
+
+## Documentation
+
+Product/engineering docs live in the local-only, git-ignored `docs/` folder and are never pushed
+to the remote. Tracked setup information belongs in this README.

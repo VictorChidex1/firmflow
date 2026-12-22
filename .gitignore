@@ -23,5 +23,21 @@ dist-ssr
 *.sln
 *.sw?
 
+# Environment files — only examples are tracked (public Firebase web config is not a secret;
+# never put service-account keys or provider API keys in VITE_* variables)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Service-account / credential files must never be committed
+serviceAccount*.json
+*-firebase-adminsdk-*.json
+*.pem
+
+# Test / tooling output
+coverage
+.vitest
+
 # Local-only documentation — never push to remote
 /docs/
