@@ -15,6 +15,7 @@ import { HomePage } from '@/features/public-site/home/HomePage'
 import { PublicLayout } from '@/features/public-site/layout/PublicLayout'
 import { ProductPage } from '@/features/public-site/product/ProductPage'
 import { UpcomingPage } from '@/features/public-site/shared/UpcomingPage'
+import { SolutionsPage } from '@/features/public-site/solutions/SolutionsPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { TasksPage } from '@/features/tasks/TasksPage'
 import { TeamPage } from '@/features/team/TeamPage'
@@ -32,12 +33,6 @@ export interface InterimPublicPage {
  * resolves to one honest "coming in a later phase" page so there are no dead links.
  */
 export const INTERIM_PUBLIC_PAGES: InterimPublicPage[] = [
-  {
-    path: 'solutions',
-    title: 'Solutions',
-    description:
-      'How accounting and bookkeeping firms use FirmFlow to organize leads, onboarding, documents and daily operations.',
-  },
   {
     path: 'pricing',
     title: 'Pricing',
@@ -93,6 +88,7 @@ export const appRoutes: RouteObject[] = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'product', element: <ProductPage /> },
+      { path: 'solutions', element: <SolutionsPage /> },
       { path: 'contact', element: <ContactPage /> },
       { path: 'login', element: <LoginPage /> },
       ...INTERIM_PUBLIC_PAGES.map((page) => ({
