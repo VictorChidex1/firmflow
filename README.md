@@ -97,6 +97,23 @@ packages/shared/  contracts, Zod schemas, constants, types shared with Cloud Fun
   document upload is deferred. Public nav: Product, Solutions, Pricing, About, Sign In,
   Client Login, Explore Live Demo, Start Free Trial.
 
+## Deploying to Firebase Hosting
+
+Hosting is configured in `firebase.json` (SPA rewrites to `/index.html`, immutable caching for
+`/assets/**`, no-cache + security headers for HTML) and targets the production project through the
+explicit `production` alias in `.firebaserc`.
+
+```bash
+npm run build
+firebase deploy --only hosting -P production
+# rollback to the previous Hosting release:
+firebase hosting:rollback -P production
+```
+
+Live URL: https://firmflow-c21a0.web.app — only Hosting is deployed; Firestore rules, indexes,
+Functions, and Storage must be deployed separately in their own phases with approval.
+Builds read the public Firebase config from the local git-ignored `.env.local`.
+
 ## Testing conventions
 
 - Vitest runs in `jsdom` with Testing Library; setup lives in `src/test/setup.ts`.

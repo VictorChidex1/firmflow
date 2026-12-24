@@ -38,6 +38,7 @@ serviceAccount*.json
 # Test / tooling output
 coverage
 .vitest
+.firebase
 
 # Local-only documentation — never push to remote
 /docs/
