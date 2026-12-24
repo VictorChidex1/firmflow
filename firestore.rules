@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Deny-by-default. All writes/reads of privileged collections happen through
+    // Cloud Functions using the Admin SDK (which bypasses these rules).
+    //
+    // - contactMessages: public contact-form enquiries, platform-level data.
+    // - contactRateLimits: server-side rate-limit counters (hashed keys only).
+    // - platformAdmins: allowlist of users permitted to read contact enquiries.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

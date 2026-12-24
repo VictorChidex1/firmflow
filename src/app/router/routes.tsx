@@ -2,18 +2,22 @@ import type { RouteObject } from 'react-router-dom'
 
 import { AppShell } from '@/app/layouts/AppShell'
 import { RouteErrorPage } from '@/app/router/RouteErrorPage'
+import { LoginPage } from '@/features/auth/LoginPage'
 import { ClientsPage } from '@/features/clients/ClientsPage'
 import { OverviewPage } from '@/features/dashboard/OverviewPage'
+import { EnquiriesPage } from '@/features/enquiries/EnquiriesPage'
 import { FollowUpsPage } from '@/features/follow-ups/FollowUpsPage'
 import { LeadsPage } from '@/features/leads/LeadsPage'
 import { NotFoundPage } from '@/features/not-found/NotFoundPage'
 import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
+import { ContactPage } from '@/features/public-site/contact/ContactPage'
 import { HomePage } from '@/features/public-site/home/HomePage'
 import { PublicLayout } from '@/features/public-site/layout/PublicLayout'
 import { UpcomingPage } from '@/features/public-site/shared/UpcomingPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { TasksPage } from '@/features/tasks/TasksPage'
 import { TeamPage } from '@/features/team/TeamPage'
+import { RequireAuth } from '@/lib/auth/RequireAuth'
 
 export interface InterimPublicPage {
   path: string
@@ -22,10 +26,9 @@ export interface InterimPublicPage {
 }
 
 /**
- * Public routes that belong to later phases (Public Website Phase 2, or the
- * application/auth phases for Sign In, Client Login and Start Free Trial).
- * Each resolves to one honest "coming in a later phase" page so the Phase 1
- * header, footer and CTAs never contain dead links.
+ * Public routes that belong to later phases (Public Website Phase 2 pages not
+ * yet built, plus account-entry pages for the authentication phase). Each
+ * resolves to one honest "coming in a later phase" page so there are no dead links.
  */
 export const INTERIM_PUBLIC_PAGES: InterimPublicPage[] = [
   {
@@ -59,12 +62,6 @@ export const INTERIM_PUBLIC_PAGES: InterimPublicPage[] = [
       'Explore a fictional sample firm workspace and Client Portal — no registration or email required.',
   },
   {
-    path: 'contact',
-    title: 'Contact',
-    description:
-      'General and business enquiries about FirmFlow and custom software work with CV Digitals.',
-  },
-  {
     path: 'privacy',
     title: 'Privacy Policy',
     description:
@@ -74,12 +71,6 @@ export const INTERIM_PUBLIC_PAGES: InterimPublicPage[] = [
     path: 'terms',
     title: 'Terms of Service',
     description: 'The terms governing access to and use of FirmFlow.',
-  },
-  {
-    path: 'login',
-    title: 'Sign In',
-    description:
-      'Firm Workspace sign-in for accounting firm owners, administrators, managers and staff.',
   },
   {
     path: 'client/login',
@@ -106,6 +97,8 @@ export const appRoutes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: 'contact', element: <ContactPage /> },
+      { path: 'login', element: <LoginPage /> },
       ...INTERIM_PUBLIC_PAGES.map((page) => ({
         path: page.path,
         element: <UpcomingPage title={page.title} description={page.description} />,
@@ -124,6 +117,14 @@ export const appRoutes: RouteObject[] = [
       { path: 'onboarding', element: <OnboardingPage /> },
       { path: 'tasks', element: <TasksPage /> },
       { path: 'follow-ups', element: <FollowUpsPage /> },
+      {
+        path: 'enquiries',
+        element: (
+          <RequireAuth>
+            <EnquiriesPage />
+          </RequireAuth>
+        ),
+      },
       { path: 'team', element: <TeamPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: '*', element: <NotFoundPage /> },

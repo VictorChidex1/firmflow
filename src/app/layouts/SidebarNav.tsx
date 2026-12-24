@@ -1,5 +1,6 @@
 import { Link, NavLink } from 'react-router-dom'
 
+import { useAuth } from '@/lib/auth/authContext'
 import { ADMIN_NAV, WORKSPACE_NAV, type NavItem } from '@/lib/navigation'
 import { cn } from '@/lib/utils'
 
@@ -59,6 +60,9 @@ interface SidebarNavProps {
  * cropped, or placed on a dark background (§4.2–§4.3).
  */
 export function SidebarNav({ onNavigate }: SidebarNavProps) {
+  const { user } = useAuth()
+  const adminItems = ADMIN_NAV.filter((item) => !item.requiresAuth || user)
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 shrink-0 items-center border-b border-sidebar-border px-5">
@@ -78,7 +82,7 @@ export function SidebarNav({ onNavigate }: SidebarNavProps) {
       </div>
       <nav aria-label="Primary navigation" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
         <NavSection title="Workspace" items={WORKSPACE_NAV} onNavigate={onNavigate} />
-        <NavSection title="Administration" items={ADMIN_NAV} onNavigate={onNavigate} />
+        <NavSection title="Administration" items={adminItems} onNavigate={onNavigate} />
       </nav>
     </div>
   )

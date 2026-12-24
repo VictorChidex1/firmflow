@@ -39,6 +39,7 @@ serviceAccount*.json
 coverage
 .vitest
 .firebase
+functions/lib
 
 # Local-only documentation — never push to remote
 /docs/

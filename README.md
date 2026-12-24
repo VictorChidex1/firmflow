@@ -97,6 +97,37 @@ packages/shared/  contracts, Zod schemas, constants, types shared with Cloud Fun
   document upload is deferred. Public nav: Product, Solutions, Pricing, About, Sign In,
   Client Login, Explore Live Demo, Start Free Trial.
 
+## Local emulator development (Contact form + protected enquiries inbox)
+
+The public contact form and the protected `/app/enquiries` inbox are backed by Cloud Functions
+(`functions/`, 2nd gen, Node 22) and Firestore:
+
+- `submitContactEnquiry` — validates the contact form, applies a honeypot + basic per-IP rate
+  limit, and stores the message in the server-only `contactMessages` collection. No email is sent.
+- `listContactEnquiries` — requires Firebase Auth **and** a `platformAdmins/{uid}` document; returns
+  bounded, newest-first pages for the `/app/enquiries` inbox.
+- `firestore.rules` denies all direct client reads/writes (`contactMessages`, `platformAdmins`,
+  `contactRateLimits` are Admin-SDK only).
+
+Run everything locally against the Emulator Suite (no Blaze billing required):
+
+```bash
+npm run emulators          # Auth 9099, Firestore 8080, Functions 5001, UI http://127.0.0.1:4000
+npm run seed:emulator      # in another terminal: synthetic admin/member users + sample enquiries
+npm run dev                # .env.development.local sets VITE_USE_EMULATORS=true
+```
+
+Seeded emulator credentials (synthetic, local-only):
+
+- Platform admin: `admin@firmflow.test` / `FirmFlow-Demo-2026!`
+- Non-admin user: `member@firmflow.test` / `FirmFlow-Demo-2026!`
+
+Sign in at `/login` and open `/app/enquiries` (the inbox route redirects signed-out visitors to
+`/login`; non-admins get a permission-denied state). **Production admin bootstrap:** create the
+admin user in Firebase Authentication, enable the Email/Password provider, and add a
+`platformAdmins/{uid}` document in Firestore — and deploy Functions + Firestore rules only after
+approving the Blaze upgrade and deployment.
+
 ## Deploying to Firebase Hosting
 
 Hosting is configured in `firebase.json` (SPA rewrites to `/index.html`, immutable caching for

@@ -13,7 +13,11 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "emulators": "firebase emulators:start --only functions,firestore,auth --project firmflow-c21a0",
+    "seed:emulator": "node scripts/seed-emulator.mjs",
+    "functions:build": "npm --prefix functions run build",
+    "functions:typecheck": "npm --prefix functions run typecheck"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",
