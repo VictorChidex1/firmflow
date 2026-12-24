@@ -11,3 +11,36 @@ export function usePageTitle(title: string = HOME_TITLE): void {
     document.title = title
   }, [title])
 }
+
+/**
+ * Sets the document title and meta description for a route, restoring the
+ * previous values when the page unmounts (so subsequent routes fall back to
+ * the homepage defaults in index.html).
+ */
+export function usePageMeta({ title, description }: { title: string; description: string }): void {
+  useEffect(() => {
+    const previousTitle = document.title
+    let meta = document.querySelector('meta[name="description"]')
+    const previousDescription = meta?.getAttribute('content') ?? null
+    const createdMeta = meta === null
+
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.setAttribute('name', 'description')
+      document.head.appendChild(meta)
+    }
+
+    document.title = title
+    meta.setAttribute('content', description)
+
+    return () => {
+      document.title = previousTitle
+      if (!meta) return
+      if (createdMeta) {
+        meta.remove()
+      } else if (previousDescription !== null) {
+        meta.setAttribute('content', previousDescription)
+      }
+    }
+  }, [title, description])
+}

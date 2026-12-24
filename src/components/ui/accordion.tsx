@@ -54,7 +54,7 @@ function AccordionContent({
   return (
     <AccordionPrimitive.Content
       data-slot="accordion-content"
-      className="overflow-hidden"
+      className="overflow-hidden data-[state=open]:animate-[ff-accordion-down_220ms_ease-out] data-[state=closed]:animate-[ff-accordion-up_160ms_ease-in]"
       {...props}
     >
       <div

@@ -13,6 +13,7 @@ import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
 import { ContactPage } from '@/features/public-site/contact/ContactPage'
 import { HomePage } from '@/features/public-site/home/HomePage'
 import { PublicLayout } from '@/features/public-site/layout/PublicLayout'
+import { ProductPage } from '@/features/public-site/product/ProductPage'
 import { UpcomingPage } from '@/features/public-site/shared/UpcomingPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { TasksPage } from '@/features/tasks/TasksPage'
@@ -31,12 +32,6 @@ export interface InterimPublicPage {
  * resolves to one honest "coming in a later phase" page so there are no dead links.
  */
 export const INTERIM_PUBLIC_PAGES: InterimPublicPage[] = [
-  {
-    path: 'product',
-    title: 'Product',
-    description:
-      'A detailed tour of the Firm Workspace, Client Portal, onboarding workflows, document requests and automation.',
-  },
   {
     path: 'solutions',
     title: 'Solutions',
@@ -97,6 +92,7 @@ export const appRoutes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: 'product', element: <ProductPage /> },
       { path: 'contact', element: <ContactPage /> },
       { path: 'login', element: <LoginPage /> },
       ...INTERIM_PUBLIC_PAGES.map((page) => ({
