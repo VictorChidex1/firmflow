@@ -13,6 +13,7 @@ import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
 import { ContactPage } from '@/features/public-site/contact/ContactPage'
 import { HomePage } from '@/features/public-site/home/HomePage'
 import { PublicLayout } from '@/features/public-site/layout/PublicLayout'
+import { PricingPage } from '@/features/public-site/pricing/PricingPage'
 import { ProductPage } from '@/features/public-site/product/ProductPage'
 import { UpcomingPage } from '@/features/public-site/shared/UpcomingPage'
 import { SolutionsPage } from '@/features/public-site/solutions/SolutionsPage'
@@ -33,12 +34,6 @@ export interface InterimPublicPage {
  * resolves to one honest "coming in a later phase" page so there are no dead links.
  */
 export const INTERIM_PUBLIC_PAGES: InterimPublicPage[] = [
-  {
-    path: 'pricing',
-    title: 'Pricing',
-    description:
-      'Monthly and annual FirmFlow subscription plans in USD, with plan limits and comparisons.',
-  },
   {
     path: 'about',
     title: 'About',
@@ -89,6 +84,7 @@ export const appRoutes: RouteObject[] = [
       { index: true, element: <HomePage /> },
       { path: 'product', element: <ProductPage /> },
       { path: 'solutions', element: <SolutionsPage /> },
+      { path: 'pricing', element: <PricingPage /> },
       { path: 'contact', element: <ContactPage /> },
       { path: 'login', element: <LoginPage /> },
       ...INTERIM_PUBLIC_PAGES.map((page) => ({
