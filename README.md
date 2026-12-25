@@ -42,11 +42,11 @@ variables — Vite exposes them to the browser bundle.
 
 ## Environments
 
-| Environment | How                                      | Notes                                                                               |
-| ----------- | ---------------------------------------- | ----------------------------------------------------------------------------------- |
-| development | `npm run dev` (mode `development`)       | Emulator connection only when `VITE_USE_EMULATORS=true`; badge shown in the top bar |
-| staging     | `npm run build:staging` (mode `staging`) | Badge shown in the top bar                                                          |
-| production  | `npm run build` (mode `production`)      | No environment badge                                                                |
+| Environment | How                                                                 | Notes                                                                                                   |
+| ----------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| development | `npm run dev` (mode `development`)                                  | Emulator connection only when `VITE_USE_EMULATORS=true`; badge shown in the top bar                     |
+| staging     | Vercel `firmflow-staging` — auto-deployed from `main`               | Frontend-only preview at `https://firmflow-staging.vercel.app`; no Firebase config; Staging badge shown |
+| production  | Firebase Hosting `firmflow-c21a0` — manual deploy (`npm run build`) | Live at `https://firmflow-c21a0.web.app`; no environment badge                                          |
 
 `VITE_APP_ENV` (development \| staging \| production) can override the mode-derived environment.
 `src/lib/env.ts` resolves it; `src/lib/firebase/` reads the `VITE_FIREBASE_*` variables lazily via
@@ -54,10 +54,24 @@ variables — Vite exposes them to the browser bundle.
 starts Firebase once via `startFirebaseIfConfigured()` (dynamically imported so public pages stay
 light); without config the app still runs.
 
-> **Firebase project:** `firmflow-c21a0` is the **production** Firebase project. Local `.env.local`
-> (git-ignored) holds its public web config; `VITE_USE_EMULATORS=false`. Before any
-> Firestore/Storage/Auth data work, create a separate development project and use the Emulator
-> Suite so local testing never writes production data.
+> **Firebase project:** `firmflow-c21a0` is the **production** Firebase project and the only
+> Firebase project used. Local `.env.local` (git-ignored) holds its public web config with
+> `VITE_USE_EMULATORS=false`. Local development uses the Emulator Suite via
+> `.env.development.local` (`VITE_USE_EMULATORS=true`) and never writes to production.
+
+## Staging on Vercel
+
+Staging is a separate, frontend-only Vercel project (`firmflow-staging`) at
+`https://firmflow-staging.vercel.app`, connected to GitHub `main` so every push auto-deploys.
+
+- `vercel.json` runs `npm run build:staging`, serves `dist`, rewrites SPA routes to `/index.html`
+  and applies the same security and asset-caching headers as Firebase Hosting.
+- `.env.staging` pins `VITE_APP_ENV=staging` and leaves every `VITE_FIREBASE_*` value empty, so
+  staging never initializes Firebase or touches `firmflow-c21a0`, even when `.env.local` exists on
+  a developer machine.
+- Without Firebase config, public pages work normally; contact submission and sign-in show their
+  existing unavailable states, and `/app/enquiries` redirects to login.
+- Production continues to deploy to Firebase Hosting (`firebase deploy --only hosting -P production`).
 
 ## Project structure
 
