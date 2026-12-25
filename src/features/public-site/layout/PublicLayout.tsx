@@ -1,34 +1,16 @@
-import { Suspense, useEffect } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Suspense } from 'react'
+import { Outlet } from 'react-router-dom'
 
 import { PageSkeleton } from '@/components/feedback/LoadingState'
+import { useRouteScroll } from '@/lib/useRouteScroll'
 
 import { PageContainer } from '../shared/PageContainer'
 import { PublicFooter } from './PublicFooter'
 import { PublicHeader } from './PublicHeader'
 
-/**
- * Shared public website shell: skip link, header, main landmark, footer.
- * Also scrolls to in-page anchors after client-side navigation (e.g. the
- * About page's link to /product#client-portal), which the data router does
- * not do on its own.
- */
+/** Shared public website shell: skip link, header, main landmark, footer. */
 export function PublicLayout() {
-  const { pathname, hash } = useLocation()
-
-  useEffect(() => {
-    if (!hash) return
-    let id = hash.slice(1)
-    try {
-      id = decodeURIComponent(id)
-    } catch {
-      // Keep the raw fragment if it is not valid percent-encoding.
-    }
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById(id)?.scrollIntoView?.({ block: 'start' })
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [pathname, hash])
+  useRouteScroll()
 
   return (
     <div className="flex min-h-svh flex-col bg-surface-canvas">

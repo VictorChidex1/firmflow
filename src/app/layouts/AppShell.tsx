@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
 
 import { PageSkeleton } from '@/components/feedback/LoadingState'
+import { useRouteScroll } from '@/lib/useRouteScroll'
 
 import { SidebarNav } from './SidebarNav'
 import { Topbar } from './Topbar'
@@ -12,6 +13,8 @@ import { Topbar } from './Topbar'
  * content area on the light canvas background.
  */
 export function AppShell() {
+  useRouteScroll()
+
   return (
     <div className="flex min-h-svh bg-surface-canvas">
       <a
