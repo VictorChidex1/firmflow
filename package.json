@@ -14,7 +14,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "emulators": "firebase emulators:start --only functions,firestore,auth --project firmflow-c21a0",
+    "emulators": "firebase emulators:start --only functions,firestore,auth --project firmflow-c21a0 --import .firebase/emulator-data --export-on-exit .firebase/emulator-data",
+    "emulators:export": "firebase emulators:export .firebase/emulator-data --only auth,firestore --project firmflow-c21a0",
     "seed:emulator": "node scripts/seed-emulator.mjs",
     "functions:build": "npm --prefix functions run build",
     "functions:typecheck": "npm --prefix functions run typecheck"

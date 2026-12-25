@@ -19,6 +19,8 @@ export interface NavItem {
   end?: boolean
   /** Only show in navigation when a user is signed in (route is also guarded). */
   requiresAuth?: boolean
+  /** Only show in navigation after the server confirms platform-admin access. */
+  requiresPlatformAdmin?: boolean
 }
 
 /**
@@ -36,7 +38,13 @@ export const WORKSPACE_NAV: NavItem[] = [
 ]
 
 export const ADMIN_NAV: NavItem[] = [
-  { label: 'Enquiries', to: '/app/enquiries', icon: Inbox, requiresAuth: true },
+  {
+    label: 'Enquiries',
+    to: '/app/enquiries',
+    icon: Inbox,
+    requiresAuth: true,
+    requiresPlatformAdmin: true,
+  },
   { label: 'Team', to: '/app/team', icon: Users },
   { label: 'Settings', to: '/app/settings', icon: Settings },
 ]

@@ -28,6 +28,12 @@ vi.mock('@/features/enquiries/enquiriesService', async (importOriginal) => {
   return { ...actual, listContactEnquiries: enquiryMocks.list }
 })
 
+const platformAdminMocks = vi.hoisted(() => ({ fetch: vi.fn() }))
+
+vi.mock('@/lib/auth/platformAdminService', () => ({
+  fetchPlatformAdminStatus: platformAdminMocks.fetch,
+}))
+
 import { mapSignInError, safeNextPath } from '@/features/auth/loginHelpers'
 
 const ADMIN: TestUser = { uid: 'admin-1', email: 'admin@firmflow.test', displayName: null }
@@ -67,6 +73,8 @@ beforeEach(() => {
   authMocks.signIn.mockReset()
   authMocks.signOut.mockReset().mockResolvedValue(undefined)
   enquiryMocks.list.mockReset()
+  platformAdminMocks.fetch.mockReset()
+  platformAdminMocks.fetch.mockImplementation(async () => currentUser?.uid === ADMIN.uid)
 })
 
 async function fillCredentials(user: ReturnType<typeof userEvent.setup>) {
@@ -113,6 +121,7 @@ describe('login and route protection', () => {
   it('signs in an admin and redirects to the protected enquiries inbox', async () => {
     const user = userEvent.setup()
     authMocks.signIn.mockResolvedValue(ADMIN)
+    platformAdminMocks.fetch.mockResolvedValue(true)
     enquiryMocks.list.mockResolvedValue({ items: [ENQUIRY_1], nextCursor: null })
     renderApp('/app/enquiries')
     await screen.findByRole('heading', { level: 1, name: 'Sign in to FirmFlow' })
@@ -145,12 +154,29 @@ describe('login and route protection', () => {
     ).toBeInTheDocument()
   })
 
-  it('safely normalises post-login redirect paths', () => {
+  it('safely normalises post-login redirect paths with /app as the default landing', () => {
     expect(safeNextPath('/app/enquiries')).toBe('/app/enquiries')
-    expect(safeNextPath('//evil.example')).toBe('/app/enquiries')
-    expect(safeNextPath('https://evil.example')).toBe('/app/enquiries')
-    expect(safeNextPath('/login?next=/app')).toBe('/app/enquiries')
-    expect(safeNextPath(undefined)).toBe('/app/enquiries')
+    expect(safeNextPath('//evil.example')).toBe('/app')
+    expect(safeNextPath('https://evil.example')).toBe('/app')
+    expect(safeNextPath('/login?next=/app')).toBe('/app')
+    expect(safeNextPath(undefined)).toBe('/app')
+  })
+
+  it('lands a default sign-in on the Overview dashboard', async () => {
+    const user = userEvent.setup()
+    authMocks.signIn.mockResolvedValue(ADMIN)
+    platformAdminMocks.fetch.mockResolvedValue(true)
+    enquiryMocks.list.mockResolvedValue({ items: [ENQUIRY_1], nextCursor: null })
+    const { router } = renderApp('/login')
+    await screen.findByRole('heading', { level: 1, name: 'Sign in to FirmFlow' })
+
+    await fillCredentials(user)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/app')
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Contact enquiries' }),
+    ).toBeInTheDocument()
   })
 
   it('maps auth errors to safe messages', () => {
@@ -216,25 +242,72 @@ describe('protected enquiries inbox', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Avery Synthetic')).toBeInTheDocument()
   })
+
+  it('shows the full enquiries inbox inside Overview for platform admins', async () => {
+    const user = userEvent.setup()
+    currentUser = ADMIN
+    enquiryMocks.list
+      .mockResolvedValueOnce({ items: [ENQUIRY_1], nextCursor: 'msg-1' })
+      .mockResolvedValueOnce({ items: [ENQUIRY_2], nextCursor: null })
+    renderApp('/app')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Contact enquiries' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('Avery Synthetic')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open full inbox' })).toHaveAttribute(
+      'href',
+      '/app/enquiries',
+    )
+    expect(enquiryMocks.list).toHaveBeenNthCalledWith(1, { limit: 25 })
+
+    await user.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(await screen.findByText('Jordan Sample')).toBeInTheDocument()
+    expect(enquiryMocks.list).toHaveBeenNthCalledWith(2, { limit: 25, cursor: 'msg-1' })
+
+    await user.click(screen.getAllByRole('button', { name: 'View message' })[0]!)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(ENQUIRY_1.message)).toBeInTheDocument()
+  })
 })
 
 describe('Firm Workspace navigation and account menu', () => {
-  it('hides Enquiries when signed out and shows a Sign in link', async () => {
+  it('hides Enquiries and the admin inbox from signed-out visitors and shows a Sign in link', async () => {
     renderApp('/app')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
     expect(within(nav).queryByRole('link', { name: 'Enquiries' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Contact enquiries' }),
+    ).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+    expect(platformAdminMocks.fetch).not.toHaveBeenCalled()
+    expect(enquiryMocks.list).not.toHaveBeenCalled()
   })
 
-  it('shows Enquiries and an account menu with sign out when signed in', async () => {
+  it('shows the whole workspace navigation to platform admins and an account menu', async () => {
     const user = userEvent.setup()
     currentUser = ADMIN
+    enquiryMocks.list.mockResolvedValue({ items: [], nextCursor: null })
     renderApp('/app')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
+    for (const label of [
+      'Overview',
+      'Leads',
+      'Clients',
+      'Onboarding',
+      'Tasks',
+      'Follow-ups',
+      'Enquiries',
+      'Team',
+      'Settings',
+    ]) {
+      expect(await within(nav).findByRole('link', { name: label })).toBeInTheDocument()
+    }
     expect(within(nav).getByRole('link', { name: 'Enquiries' })).toHaveAttribute(
       'href',
       '/app/enquiries',
@@ -248,5 +321,22 @@ describe('Firm Workspace navigation and account menu', () => {
       expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument()
     })
     expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('hides Enquiries and the Overview inbox from signed-in non-admins', async () => {
+    currentUser = MEMBER
+    renderApp('/app')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(platformAdminMocks.fetch).toHaveBeenCalledTimes(1)
+    })
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
+    expect(within(nav).queryByRole('link', { name: 'Enquiries' })).not.toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Leads' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Contact enquiries' }),
+    ).not.toBeInTheDocument()
+    expect(enquiryMocks.list).not.toHaveBeenCalled()
   })
 })

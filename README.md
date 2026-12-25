@@ -127,20 +127,35 @@ Run everything locally against the Emulator Suite (no Blaze billing required):
 
 ```bash
 npm run emulators          # Auth 9099, Firestore 8080, Functions 5001, UI http://127.0.0.1:4000
-npm run seed:emulator      # in another terminal: synthetic admin/member users + sample enquiries
+npm run emulators:export   # while running: snapshot Auth + Firestore to .firebase/emulator-data
+npm run seed:emulator      # optional on a fresh emulator: synthetic admin/member users + sample enquiries
 npm run dev                # .env.development.local sets VITE_USE_EMULATORS=true
 ```
+
+**Your emulator data persists across restarts:**
+
+- `npm run emulators` imports `.firebase/emulator-data` on startup (if it exists) and automatically
+  exports there again on a clean shutdown (`Ctrl-C` once). On a brand-new machine with no export
+  directory yet, it starts empty and creates the export when it stops.
+- While the emulator is running, `npm run emulators:export` takes a manual snapshot of Auth users
+  and Firestore data without stopping the emulator. If a snapshot already exists, the CLI asks for
+  confirmation before overwriting it; pass `-- --force` to skip that prompt.
+- `.firebase/emulator-data` is git-ignored and contains your local emulator state — never delete
+  or "clean" it. To start over deliberately, stop the emulator and move that directory aside first.
 
 Seeded emulator credentials (synthetic, local-only):
 
 - Platform admin: `admin@firmflow.test` / `FirmFlow-Demo-2026!`
 - Non-admin user: `member@firmflow.test` / `FirmFlow-Demo-2026!`
 
-Sign in at `/login` and open `/app/enquiries` (the inbox route redirects signed-out visitors to
-`/login`; non-admins get a permission-denied state). **Production admin bootstrap:** create the
-admin user in Firebase Authentication, enable the Email/Password provider, and add a
-`platformAdmins/{uid}` document in Firestore — and deploy Functions + Firestore rules only after
-approving the Blaze upgrade and deployment.
+Sign in at `/login`: it lands on the `/app` Overview dashboard. Platform admins (users with a
+`platformAdmins/{uid}` document in Firestore) see the full Contact enquiries inbox inside Overview
+and the Enquiries item in the workspace sidebar; non-admins see the workspace without the admin
+inbox. `/app/enquiries` remains the dedicated full inbox page and redirects signed-out visitors to
+`/login`. **Production admin bootstrap:** create the admin user in Firebase Authentication, enable
+the Email/Password provider, and add a `platformAdmins/{uid}` document in Firestore — and deploy
+Functions (`getPlatformAdminStatus`, `listContactEnquiries`, `submitContactEnquiry`) + Firestore
+rules only after approving the Blaze upgrade and deployment.
 
 ## Deploying to Firebase Hosting
 

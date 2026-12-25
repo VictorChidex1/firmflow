@@ -1,6 +1,7 @@
 import { Link, NavLink } from 'react-router-dom'
 
 import { useAuth } from '@/lib/auth/authContext'
+import { usePlatformAdmin } from '@/lib/auth/platformAdminContext'
 import { ADMIN_NAV, WORKSPACE_NAV, type NavItem } from '@/lib/navigation'
 import { cn } from '@/lib/utils'
 
@@ -61,7 +62,10 @@ interface SidebarNavProps {
  */
 export function SidebarNav({ onNavigate }: SidebarNavProps) {
   const { user } = useAuth()
-  const adminItems = ADMIN_NAV.filter((item) => !item.requiresAuth || user)
+  const { isAdmin } = usePlatformAdmin()
+  const adminItems = ADMIN_NAV.filter(
+    (item) => (!item.requiresAuth || user) && (!item.requiresPlatformAdmin || isAdmin),
+  )
 
   return (
     <div className="flex h-full flex-col">

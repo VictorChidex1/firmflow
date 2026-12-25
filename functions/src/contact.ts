@@ -11,27 +11,17 @@ import {
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { z } from 'zod'
 
+import { CALLABLE_OPTIONS } from './callable-options'
 import { contactEnquirySchema } from './contact-schema'
 
 if (getApps().length === 0) {
   initializeApp()
 }
 
-const REGION = 'us-central1'
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
 const RATE_LIMIT_MAX = 5
 const PAGE_DEFAULT = 25
 const PAGE_MAX = 50
-
-const SHARED_OPTIONS = {
-  region: REGION,
-  minInstances: 0,
-  maxInstances: 5,
-  timeoutSeconds: 30,
-  memory: '256MiB' as const,
-  // App Check enforcement is added in the security-readiness phase.
-  enforceAppCheck: false,
-}
 
 function hashIp(ip: string): string {
   return createHash('sha256').update(ip).digest('hex').slice(0, 32)
@@ -47,7 +37,7 @@ function safeError(message: string): HttpsError {
  * `contactMessages` collection. No email is sent — success means the enquiry
  * was received and stored.
  */
-export const submitContactEnquiry = onCall(SHARED_OPTIONS, async (request) => {
+export const submitContactEnquiry = onCall(CALLABLE_OPTIONS, async (request) => {
   const parsed = contactEnquirySchema.safeParse(request.data)
   if (!parsed.success) {
     throw new HttpsError('invalid-argument', 'Please check the highlighted fields and try again.', {
@@ -130,7 +120,7 @@ const listInputSchema = z.object({
  * `platformAdmins/{uid}` document. Returns bounded, newest-first pages with
  * only client-safe fields (never internal metadata or rate-limit keys).
  */
-export const listContactEnquiries = onCall(SHARED_OPTIONS, async (request) => {
+export const listContactEnquiries = onCall(CALLABLE_OPTIONS, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in to view contact enquiries.')
   }

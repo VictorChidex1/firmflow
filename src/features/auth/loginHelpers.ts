@@ -8,7 +8,7 @@ export function safeNextPath(value: unknown): string {
   ) {
     return value
   }
-  return '/app/enquiries'
+  return '/app'
 }
 
 /** Maps Firebase Auth error codes to safe, non-enumerating messages. */
