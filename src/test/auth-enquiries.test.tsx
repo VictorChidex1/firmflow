@@ -4,12 +4,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { renderApp } from './render'
 
-type TestUser = { uid: string; email: string | null; displayName: string | null }
+type TestUser = {
+  uid: string
+  email: string | null
+  displayName: string | null
+  emailVerified: boolean
+}
 
 const authMocks = vi.hoisted(() => ({
   subscribe: vi.fn(),
   signIn: vi.fn(),
   signOut: vi.fn(),
+  signUp: vi.fn(),
+  reload: vi.fn(),
+  resend: vi.fn(),
+  reset: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/authService', () => ({
@@ -19,6 +28,10 @@ vi.mock('@/lib/auth/authService', () => ({
   },
   signInWithEmailPassword: authMocks.signIn,
   signOutCurrentUser: authMocks.signOut,
+  signUpWithEmailPassword: authMocks.signUp,
+  reloadCurrentUser: authMocks.reload,
+  resendVerificationEmail: authMocks.resend,
+  sendPasswordResetEmail: authMocks.reset,
 }))
 
 const enquiryMocks = vi.hoisted(() => ({ list: vi.fn() }))
@@ -34,10 +47,26 @@ vi.mock('@/lib/auth/platformAdminService', () => ({
   fetchPlatformAdminStatus: platformAdminMocks.fetch,
 }))
 
+const workspaceMocks = vi.hoisted(() => ({ fetch: vi.fn() }))
+vi.mock('@/lib/workspace/workspaceService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/workspace/workspaceService')>()
+  return { ...actual, fetchMyWorkspace: workspaceMocks.fetch }
+})
+
 import { mapSignInError, safeNextPath } from '@/features/auth/loginHelpers'
 
-const ADMIN: TestUser = { uid: 'admin-1', email: 'admin@firmflow.test', displayName: null }
-const MEMBER: TestUser = { uid: 'member-1', email: 'member@firmflow.test', displayName: null }
+const ADMIN: TestUser = {
+  uid: 'admin-1',
+  email: 'admin@firmflow.test',
+  displayName: null,
+  emailVerified: true,
+}
+const MEMBER: TestUser = {
+  uid: 'member-1',
+  email: 'member@firmflow.test',
+  displayName: null,
+  emailVerified: true,
+}
 
 const ENQUIRY_1 = {
   id: 'msg-1',
@@ -75,6 +104,26 @@ beforeEach(() => {
   enquiryMocks.list.mockReset()
   platformAdminMocks.fetch.mockReset()
   platformAdminMocks.fetch.mockImplementation(async () => currentUser?.uid === ADMIN.uid)
+  workspaceMocks.fetch.mockReset().mockResolvedValue({
+    profile: {
+      uid: 'admin-1',
+      displayName: 'Platform Admin',
+      email: 'admin@firmflow.test',
+      photoURL: null,
+      createdAt: null,
+      updatedAt: null,
+    },
+    firms: [
+      {
+        id: 'firm-1',
+        displayName: 'Northwind Demo Advisory',
+        slug: 'northwind-demo-advisory',
+        timezone: 'UTC',
+        status: 'active',
+        role: 'owner',
+      },
+    ],
+  })
 })
 
 async function fillCredentials(user: ReturnType<typeof userEvent.setup>) {
@@ -273,17 +322,14 @@ describe('protected enquiries inbox', () => {
 })
 
 describe('Firm Workspace navigation and account menu', () => {
-  it('hides Enquiries and the admin inbox from signed-out visitors and shows a Sign in link', async () => {
+  it('redirects signed-out visitors from /app to sign in without loading workspace data', async () => {
     renderApp('/app')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
-    const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
-    expect(within(nav).queryByRole('link', { name: 'Enquiries' })).not.toBeInTheDocument()
     expect(
-      screen.queryByRole('heading', { level: 2, name: 'Contact enquiries' }),
-    ).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+      await screen.findByRole('heading', { level: 1, name: 'Sign in to FirmFlow' }),
+    ).toBeInTheDocument()
     expect(platformAdminMocks.fetch).not.toHaveBeenCalled()
+    expect(workspaceMocks.fetch).not.toHaveBeenCalled()
     expect(enquiryMocks.list).not.toHaveBeenCalled()
   })
 
@@ -317,10 +363,9 @@ describe('Firm Workspace navigation and account menu', () => {
     await user.click(await screen.findByRole('menuitem', { name: /Sign out/i }))
 
     expect(authMocks.signOut).toHaveBeenCalledTimes(1)
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument()
-    })
-    expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sign in to FirmFlow' }),
+    ).toBeInTheDocument()
   })
 
   it('hides Enquiries and the Overview inbox from signed-in non-admins', async () => {

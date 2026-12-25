@@ -1,13 +1,11 @@
-import { ArrowRight, CircleAlert, History } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { CircleAlert, History } from 'lucide-react'
 
 import { PageHeader } from '@/components/common/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { usePlatformAdmin } from '@/lib/auth/platformAdminContext'
 
-import { EnquiriesInbox } from '../enquiries/EnquiriesInbox'
+import { AdminEnquiriesSection } from '../enquiries/AdminEnquiriesSection'
 
 /**
  * Placeholder figures only — no invented numbers. Each card names the module
@@ -36,31 +34,7 @@ export function OverviewPage() {
         description="What is happening across the firm, what needs attention today, and where to go next."
       />
 
-      {isAdmin ? (
-        <section aria-labelledby="overview-enquiries-heading" className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="space-y-1">
-              <h2
-                id="overview-enquiries-heading"
-                className="text-xl font-semibold tracking-tight text-brand-navy"
-              >
-                Contact enquiries
-              </h2>
-              <p className="text-sm text-text-secondary">
-                Messages submitted through the public contact form, available here for platform
-                administrators.
-              </p>
-            </div>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/app/enquiries">
-                Open full inbox
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
-            </Button>
-          </div>
-          <EnquiriesInbox />
-        </section>
-      ) : null}
+      {isAdmin ? <AdminEnquiriesSection /> : null}
 
       <section aria-labelledby="attention-heading" className="space-y-3">
         <div className="space-y-1">

@@ -1,4 +1,5 @@
-import { Building2, LogOut, Menu } from 'lucide-react'
+import { FIRM_ROLE_LABELS, type FirmRole } from '@firmflow/shared'
+import { Building2, Check, LogOut, Menu } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -14,17 +15,22 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { useAuth } from '@/lib/auth/authContext'
+import { useWorkspace } from '@/lib/workspace/workspaceContext'
 
 import { SidebarNav } from './SidebarNav'
 
+function roleLabel(role: FirmRole | null): string {
+  return role ? (FIRM_ROLE_LABELS[role] ?? role) : ''
+}
+
 /**
- * Firm Workspace top bar (design §6.3, 64–76px). Firm switching, search and
- * notifications are not rendered yet. Auth state shows a Sign in link or the
- * signed-in account menu with Sign out.
+ * Firm Workspace top bar: active-firm selector, account menu with sign out,
+ * and mobile navigation sheet.
  */
 export function Topbar() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const { user, signOut } = useAuth()
+  const { status, firms, activeFirm, activeRole, switchFirm } = useWorkspace()
   const initial = (user?.email ?? user?.displayName ?? 'U').charAt(0).toUpperCase()
 
   return (
@@ -49,14 +55,59 @@ export function Topbar() {
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
         <EnvBadge />
-        <div
-          className="flex items-center gap-2 rounded-lg border border-border bg-surface-subtle px-3 py-1.5 text-sm text-text-secondary"
-          aria-label="Active firm context"
-        >
-          <Building2 className="size-[18px] text-text-muted" aria-hidden="true" />
-          <span className="hidden sm:inline">No firm selected</span>
-          <span className="sm:hidden">No firm</span>
-        </div>
+
+        {activeFirm ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 max-w-[15rem] gap-2 rounded-lg px-2.5"
+                aria-label="Active firm context"
+              >
+                <Building2 className="size-[18px] text-text-muted" aria-hidden="true" />
+                <span className="truncate text-sm font-medium text-brand-navy">
+                  {activeFirm.displayName}
+                </span>
+                <span className="hidden shrink-0 text-xs font-normal text-text-muted sm:inline">
+                  {roleLabel(activeRole)}
+                </span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              <DropdownMenuLabel className="text-xs font-normal text-text-muted">
+                Active firm
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {firms.map((firm) => (
+                <DropdownMenuItem
+                  key={firm.id}
+                  onSelect={() => switchFirm(firm.id)}
+                  className="flex items-center justify-between gap-3"
+                >
+                  <span className="min-w-0 truncate">{firm.displayName}</span>
+                  <span className="flex shrink-0 items-center gap-1.5 text-xs text-text-muted">
+                    {roleLabel(firm.role)}
+                    {firm.id === activeFirm.id ? (
+                      <Check className="size-3.5 text-brand-blue" aria-hidden="true" />
+                    ) : null}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <div
+            className="flex items-center gap-2 rounded-lg border border-border bg-surface-subtle px-3 py-1.5 text-sm text-text-secondary"
+            aria-label="Active firm context"
+          >
+            <Building2 className="size-[18px] text-text-muted" aria-hidden="true" />
+            <span className="hidden sm:inline">
+              {status === 'loading' ? 'Loading firm…' : 'No firm selected'}
+            </span>
+            <span className="sm:hidden">No firm</span>
+          </div>
+        )}
 
         {user ? (
           <DropdownMenu>

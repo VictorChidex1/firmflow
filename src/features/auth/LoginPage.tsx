@@ -131,10 +131,29 @@ export function LoginPage() {
               </div>
             </FormField>
 
+            <div className="flex justify-end">
+              <Link
+                to="/forgot-password"
+                className="rounded-sm text-xs font-medium text-brand-blue hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                Forgot password?
+              </Link>
+            </div>
+
             <Button type="submit" className="h-10 w-full" disabled={submitting}>
               {submitting ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>
+
+          <p className="mt-5 text-center text-sm text-text-secondary">
+            New to FirmFlow?{' '}
+            <Link
+              to={next !== '/app' ? `/register?next=${encodeURIComponent(next)}` : '/register'}
+              className="rounded-sm font-medium text-brand-blue hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              Create an account
+            </Link>
+          </p>
 
           <p className="mt-6 text-center text-xs text-text-muted">
             <Link

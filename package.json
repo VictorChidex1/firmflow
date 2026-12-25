@@ -18,7 +18,8 @@
     "emulators:export": "firebase emulators:export .firebase/emulator-data --only auth,firestore --project firmflow-c21a0",
     "seed:emulator": "node scripts/seed-emulator.mjs",
     "functions:build": "npm --prefix functions run build",
-    "functions:typecheck": "npm --prefix functions run typecheck"
+    "functions:typecheck": "npm --prefix functions run typecheck",
+    "test:emulator": "node scripts/run-emulator-tests.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",

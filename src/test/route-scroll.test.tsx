@@ -4,6 +4,76 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { renderApp } from './render'
 
+const authMocks = vi.hoisted(() => ({
+  subscribe: vi.fn(),
+  signIn: vi.fn(),
+  signOut: vi.fn(),
+  signUp: vi.fn(),
+  reload: vi.fn(),
+  resend: vi.fn(),
+  reset: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/authService', () => ({
+  subscribeToAuthChanges: (callback: (user: unknown) => void) => {
+    authMocks.subscribe(callback)
+    return () => {}
+  },
+  signInWithEmailPassword: authMocks.signIn,
+  signOutCurrentUser: authMocks.signOut,
+  signUpWithEmailPassword: authMocks.signUp,
+  reloadCurrentUser: authMocks.reload,
+  resendVerificationEmail: authMocks.resend,
+  sendPasswordResetEmail: authMocks.reset,
+}))
+
+const workspaceMocks = vi.hoisted(() => ({ fetch: vi.fn() }))
+vi.mock('@/lib/workspace/workspaceService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/workspace/workspaceService')>()
+  return { ...actual, fetchMyWorkspace: workspaceMocks.fetch }
+})
+
+const platformAdminMocks = vi.hoisted(() => ({ fetch: vi.fn() }))
+vi.mock('@/lib/auth/platformAdminService', () => ({
+  fetchPlatformAdminStatus: platformAdminMocks.fetch,
+}))
+
+import { beforeEach } from 'vitest'
+
+beforeEach(() => {
+  authMocks.subscribe.mockReset()
+  authMocks.subscribe.mockImplementation((callback: (user: unknown) => void) => {
+    callback({
+      uid: 'user-1',
+      email: 'owner@firmflow.test',
+      displayName: 'Firm Owner',
+      emailVerified: true,
+    })
+    return () => {}
+  })
+  platformAdminMocks.fetch.mockReset().mockResolvedValue(false)
+  workspaceMocks.fetch.mockReset().mockResolvedValue({
+    profile: {
+      uid: 'user-1',
+      displayName: 'Firm Owner',
+      email: 'owner@firmflow.test',
+      photoURL: null,
+      createdAt: null,
+      updatedAt: null,
+    },
+    firms: [
+      {
+        id: 'firm-1',
+        displayName: 'Northwind Demo Advisory',
+        slug: 'northwind-demo-advisory',
+        timezone: 'UTC',
+        status: 'active',
+        role: 'owner',
+      },
+    ],
+  })
+})
+
 const PAGE_TOP = { top: 0, left: 0, behavior: 'instant' } as const
 const ANCHOR = { block: 'start', behavior: 'instant' } as const
 

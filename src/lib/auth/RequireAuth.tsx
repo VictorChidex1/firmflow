@@ -7,8 +7,8 @@ import { useAuth } from './authContext'
 
 /**
  * Client-side route guard (UX only — never the security boundary).
- * Signed-out visitors are redirected to /login with a return path; server-side
- * callables and Firestore rules enforce authorization independently.
+ * Signed-out visitors are redirected to /login with a return path; signed-in
+ * users with an unverified email are sent to /verify-email first.
  */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { status, user } = useAuth()
@@ -21,6 +21,11 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (!user) {
     const from = `${location.pathname}${location.search}`
     return <Navigate to="/login" replace state={{ from }} />
+  }
+
+  if (!user.emailVerified) {
+    const next = `${location.pathname}${location.search}`
+    return <Navigate to={`/verify-email?next=${encodeURIComponent(next)}`} replace />
   }
 
   return <>{children}</>

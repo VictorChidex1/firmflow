@@ -2,16 +2,23 @@ export interface AuthUser {
   uid: string
   email: string | null
   displayName: string | null
+  emailVerified: boolean
 }
 
 interface FirebaseUserLike {
   uid: string
   email: string | null
   displayName: string | null
+  emailVerified: boolean
 }
 
 function toAuthUser(user: FirebaseUserLike): AuthUser {
-  return { uid: user.uid, email: user.email, displayName: user.displayName }
+  return {
+    uid: user.uid,
+    email: user.email,
+    displayName: user.displayName,
+    emailVerified: user.emailVerified,
+  }
 }
 
 /**
@@ -63,6 +70,52 @@ export async function signInWithEmailPassword(email: string, password: string): 
   ])
   const credential = await signInWithEmailAndPassword(getFirebase().auth, email, password)
   return toAuthUser(credential.user)
+}
+
+export async function signUpWithEmailPassword(
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<AuthUser> {
+  const [
+    { getFirebase },
+    { createUserWithEmailAndPassword, sendEmailVerification, updateProfile },
+  ] = await Promise.all([import('@/lib/firebase/client'), import('firebase/auth')])
+  const credential = await createUserWithEmailAndPassword(getFirebase().auth, email, password)
+  await updateProfile(credential.user, { displayName })
+  await sendEmailVerification(credential.user)
+  return toAuthUser(credential.user)
+}
+
+export async function reloadCurrentUser(): Promise<AuthUser | null> {
+  const [{ getFirebase }, { reload }] = await Promise.all([
+    import('@/lib/firebase/client'),
+    import('firebase/auth'),
+  ])
+  const user = getFirebase().auth.currentUser
+  if (!user) return null
+  await reload(user)
+  return toAuthUser(user)
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  const [{ getFirebase }, { sendEmailVerification }] = await Promise.all([
+    import('@/lib/firebase/client'),
+    import('firebase/auth'),
+  ])
+  const user = getFirebase().auth.currentUser
+  if (!user) {
+    throw Object.assign(new Error('Not signed in'), { code: 'auth/no-current-user' })
+  }
+  await sendEmailVerification(user)
+}
+
+export async function sendPasswordResetEmail(email: string): Promise<void> {
+  const [{ getFirebase }, { sendPasswordResetEmail }] = await Promise.all([
+    import('@/lib/firebase/client'),
+    import('firebase/auth'),
+  ])
+  await sendPasswordResetEmail(getFirebase().auth, email)
 }
 
 export async function signOutCurrentUser(): Promise<void> {

@@ -1,8 +1,71 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { renderApp } from './render'
+
+const authMocks = vi.hoisted(() => ({
+  subscribe: vi.fn(),
+  signIn: vi.fn(),
+  signOut: vi.fn(),
+  signUp: vi.fn(),
+  reload: vi.fn(),
+  resend: vi.fn(),
+  reset: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/authService', () => ({
+  subscribeToAuthChanges: (callback: (user: unknown) => void) => {
+    authMocks.subscribe(callback)
+    return () => {}
+  },
+  signInWithEmailPassword: authMocks.signIn,
+  signOutCurrentUser: authMocks.signOut,
+  signUpWithEmailPassword: authMocks.signUp,
+  reloadCurrentUser: authMocks.reload,
+  resendVerificationEmail: authMocks.resend,
+  sendPasswordResetEmail: authMocks.reset,
+}))
+
+const workspaceMocks = vi.hoisted(() => ({ fetch: vi.fn() }))
+
+vi.mock('@/lib/workspace/workspaceService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/workspace/workspaceService')>()
+  return { ...actual, fetchMyWorkspace: workspaceMocks.fetch }
+})
+
+const platformAdminMocks = vi.hoisted(() => ({ fetch: vi.fn() }))
+vi.mock('@/lib/auth/platformAdminService', () => ({
+  fetchPlatformAdminStatus: platformAdminMocks.fetch,
+}))
+
+const SIGNED_IN_USER = {
+  uid: 'user-1',
+  email: 'owner@firmflow.test',
+  displayName: 'Firm Owner',
+  emailVerified: true,
+}
+
+const WORKSPACE = {
+  profile: {
+    uid: 'user-1',
+    displayName: 'Firm Owner',
+    email: 'owner@firmflow.test',
+    photoURL: null,
+    createdAt: null,
+    updatedAt: null,
+  },
+  firms: [
+    {
+      id: 'firm-1',
+      displayName: 'Northwind Demo Advisory',
+      slug: 'northwind-demo-advisory',
+      timezone: 'UTC',
+      status: 'active',
+      role: 'owner',
+    },
+  ],
+}
 
 const EXPECTED_NAV_LABELS = [
   'Overview',
@@ -14,6 +77,17 @@ const EXPECTED_NAV_LABELS = [
   'Team',
   'Settings',
 ]
+
+beforeEach(() => {
+  authMocks.subscribe.mockReset()
+  authMocks.subscribe.mockImplementation((callback: (user: unknown) => void) => {
+    callback(SIGNED_IN_USER)
+    return () => {}
+  })
+  authMocks.signOut.mockReset().mockResolvedValue(undefined)
+  workspaceMocks.fetch.mockReset().mockResolvedValue(WORKSPACE)
+  platformAdminMocks.fetch.mockReset().mockResolvedValue(false)
+})
 
 describe('Firm Workspace shell and routing (/app)', () => {
   it('renders the shell with every confirmed V1 navigation item', async () => {
@@ -47,15 +121,13 @@ describe('Firm Workspace shell and routing (/app)', () => {
     expect(within(nav).getByRole('link', { name: 'Leads' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('renders an honest placeholder for every module route', async () => {
+  it('renders an honest placeholder for module routes still in later phases', async () => {
     const routes: Array<[string, string]> = [
       ['/app/leads', 'Leads'],
       ['/app/clients', 'Clients'],
       ['/app/onboarding', 'Onboarding'],
       ['/app/tasks', 'Tasks'],
       ['/app/follow-ups', 'Follow-ups'],
-      ['/app/team', 'Team'],
-      ['/app/settings', 'Settings'],
     ]
 
     for (const [path, heading] of routes) {
@@ -73,16 +145,16 @@ describe('Firm Workspace shell and routing (/app)', () => {
     expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/')
   })
 
-  it('uses the brand logo and static firm context without exposing fake controls', async () => {
+  it('uses the brand logo, active firm selector, and account menu without exposing fake controls', async () => {
     renderApp('/app')
 
     expect(await screen.findByRole('img', { name: 'FirmFlow' })).toHaveAttribute(
       'src',
       '/images/firmflow-logo.png',
     )
-    expect(screen.getByText('No firm selected')).toBeInTheDocument()
-    // No account menu / firm switcher controls until Phase 3 implements them.
-    expect(screen.queryByRole('button', { name: /account/i })).not.toBeInTheDocument()
+    expect(await screen.findByText('Northwind Demo Advisory')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Active firm context' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /no firm selected/i })).not.toBeInTheDocument()
   })
 

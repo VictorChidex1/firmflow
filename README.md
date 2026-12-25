@@ -148,14 +148,31 @@ Seeded emulator credentials (synthetic, local-only):
 - Platform admin: `admin@firmflow.test` / `FirmFlow-Demo-2026!`
 - Non-admin user: `member@firmflow.test` / `FirmFlow-Demo-2026!`
 
-Sign in at `/login`: it lands on the `/app` Overview dashboard. Platform admins (users with a
-`platformAdmins/{uid}` document in Firestore) see the full Contact enquiries inbox inside Overview
-and the Enquiries item in the workspace sidebar; non-admins see the workspace without the admin
-inbox. `/app/enquiries` remains the dedicated full inbox page and redirects signed-out visitors to
-`/login`. **Production admin bootstrap:** create the admin user in Firebase Authentication, enable
-the Email/Password provider, and add a `platformAdmins/{uid}` document in Firestore — and deploy
-Functions (`getPlatformAdminStatus`, `listContactEnquiries`, `submitContactEnquiry`) + Firestore
-rules only after approving the Blaze upgrade and deployment.
+**Phase 3 (local emulator):** `/register` creates an email/password account, sends Firebase Auth
+email verification, and creates a minimal `users/{uid}` profile through the callable Functions.
+Unverified users are sent to `/verify-email`; verified users sign in at `/login` and land on `/app`
+(setup screen if they have no firm yet, otherwise Overview). Users create a firm (becoming owner),
+invite members via one-time copyable links (`/accept-invite?token=…`, 7-day expiry, no email sent),
+switch between firms from the top bar, and manage members/roles/settings on the Team and Settings
+pages. All `/app/*` routes require verified authentication; `/app/enquiries` remains platform-admin
+only (admins see the full Contact enquiries inbox on Overview and on `/app` even before they create
+a firm).
+
+Run the isolated emulator tenancy suite (no dependency on a running emulator; never touches your
+emulator data):
+
+```bash
+npm run test:emulator
+```
+
+It verifies rules isolation between two synthetic firms, role permissions, invitation security,
+suspended/removed member revocation, cross-firm callable denial, ownership transfer, and audit
+events. See `docs/DATA_MODEL.md` for the tenancy model/role matrix and production deploy runbook.
+
+**Production bootstrap (requires Blaze + approval):** enable Email/Password in Firebase Auth,
+deploy Functions + Firestore rules/indexes, create the admin user and `platformAdmins/{uid}`
+document. Staging on Vercel remains frontend-only, so Phase 3 works on the local emulator until
+the production backend is deployed.
 
 ## Deploying to Firebase Hosting
 
@@ -186,3 +203,6 @@ Builds read the public Firebase config from the local git-ignored `.env.local`.
 
 Product/engineering docs live in the local-only, git-ignored `docs/` folder and are never pushed
 to the remote. Tracked setup information belongs in this README.
+
+The `npm run test:emulator` script builds no data in your working emulator: it starts a throwaway
+demo-project Emulator Suite on random free ports and imports no snapshot.

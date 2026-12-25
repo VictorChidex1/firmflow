@@ -2,7 +2,11 @@ import type { RouteObject } from 'react-router-dom'
 
 import { AppShell } from '@/app/layouts/AppShell'
 import { RouteErrorPage } from '@/app/router/RouteErrorPage'
+import { AcceptInvitePage } from '@/features/auth/AcceptInvitePage'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { RegisterPage } from '@/features/auth/RegisterPage'
+import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { ClientsPage } from '@/features/clients/ClientsPage'
 import { OverviewPage } from '@/features/dashboard/OverviewPage'
 import { EnquiriesPage } from '@/features/enquiries/EnquiriesPage'
@@ -57,12 +61,6 @@ export const INTERIM_PUBLIC_PAGES: InterimPublicPage[] = [
     title: 'Client Login',
     description: 'Dedicated Client Portal sign-in for clients of firms using FirmFlow.',
   },
-  {
-    path: 'register',
-    title: 'Start Free Trial',
-    description:
-      'Create your firm’s own FirmFlow account, set up its workspace and begin a free trial.',
-  },
 ]
 
 /**
@@ -83,6 +81,10 @@ export const appRoutes: RouteObject[] = [
       { path: 'about', element: <AboutPage /> },
       { path: 'contact', element: <ContactPage /> },
       { path: 'login', element: <LoginPage /> },
+      { path: 'register', element: <RegisterPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'verify-email', element: <VerifyEmailPage /> },
+      { path: 'accept-invite', element: <AcceptInvitePage /> },
       ...INTERIM_PUBLIC_PAGES.map((page) => ({
         path: page.path,
         element: <UpcomingPage title={page.title} description={page.description} />,
@@ -92,7 +94,11 @@ export const appRoutes: RouteObject[] = [
   },
   {
     path: 'app',
-    element: <AppShell />,
+    element: (
+      <RequireAuth>
+        <AppShell />
+      </RequireAuth>
+    ),
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <OverviewPage /> },
