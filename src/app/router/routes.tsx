@@ -10,6 +10,7 @@ import { FollowUpsPage } from '@/features/follow-ups/FollowUpsPage'
 import { LeadsPage } from '@/features/leads/LeadsPage'
 import { NotFoundPage } from '@/features/not-found/NotFoundPage'
 import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
+import { AboutPage } from '@/features/public-site/about/AboutPage'
 import { ContactPage } from '@/features/public-site/contact/ContactPage'
 import { HomePage } from '@/features/public-site/home/HomePage'
 import { PublicLayout } from '@/features/public-site/layout/PublicLayout'
@@ -34,12 +35,6 @@ export interface InterimPublicPage {
  * resolves to one honest "coming in a later phase" page so there are no dead links.
  */
 export const INTERIM_PUBLIC_PAGES: InterimPublicPage[] = [
-  {
-    path: 'about',
-    title: 'About',
-    description:
-      'Why FirmFlow exists, the problem it is built to solve and its relationship with CV Digitals.',
-  },
   {
     path: 'demo',
     title: 'Live Demo',
@@ -85,6 +80,7 @@ export const appRoutes: RouteObject[] = [
       { path: 'product', element: <ProductPage /> },
       { path: 'solutions', element: <SolutionsPage /> },
       { path: 'pricing', element: <PricingPage /> },
+      { path: 'about', element: <AboutPage /> },
       { path: 'contact', element: <ContactPage /> },
       { path: 'login', element: <LoginPage /> },
       ...INTERIM_PUBLIC_PAGES.map((page) => ({
