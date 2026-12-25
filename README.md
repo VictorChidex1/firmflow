@@ -42,11 +42,11 @@ variables — Vite exposes them to the browser bundle.
 
 ## Environments
 
-| Environment | How                                                                 | Notes                                                                                                   |
-| ----------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| development | `npm run dev` (mode `development`)                                  | Emulator connection only when `VITE_USE_EMULATORS=true`; badge shown in the top bar                     |
-| staging     | Vercel `firmflow-staging` — auto-deployed from `main`               | Frontend-only preview at `https://firmflow-staging.vercel.app`; no Firebase config; Staging badge shown |
-| production  | Firebase Hosting `firmflow-c21a0` — manual deploy (`npm run build`) | Live at `https://firmflow-c21a0.web.app`; no environment badge                                          |
+| Environment | How                                                                 | Notes                                                                                                               |
+| ----------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| development | `npm run dev` (mode `development`)                                  | Emulator connection only when `VITE_USE_EMULATORS=true`; badge shown in the top bar                                 |
+| staging     | Vercel `firmflow-staging` — auto-deployed from `main`               | Frontend-only preview at `https://firmflow-staging.vercel.app`; no Firebase config; Staging badge in `/app` top bar |
+| production  | Firebase Hosting `firmflow-c21a0` — manual deploy (`npm run build`) | Live at `https://firmflow-c21a0.web.app`; no environment badge                                                      |
 
 `VITE_APP_ENV` (development \| staging \| production) can override the mode-derived environment.
 `src/lib/env.ts` resolves it; `src/lib/firebase/` reads the `VITE_FIREBASE_*` variables lazily via
