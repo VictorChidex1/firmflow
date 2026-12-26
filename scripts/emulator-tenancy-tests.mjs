@@ -791,6 +791,589 @@ async function main() {
     JSON.stringify([...new Set(auditActions)]),
   )
 
+  // ---------------------------------------------------------------------------
+  // Phase 4 — Lead management foundation
+  // ---------------------------------------------------------------------------
+  const leadOwner = await createUser('lead-owner')
+  const leadAdmin = await createUser('lead-admin')
+  const leadManager = await createUser('lead-manager')
+  const leadStaff = await createUser('lead-staff')
+  const leadOutsider = await createUser('lead-outsider')
+  const otherLeadOwner = await createUser('other-lead-owner')
+
+  const leadFirmResult = await call(
+    'createFirm',
+    { displayName: 'Lead Test Firm', timezone: 'America/New_York' },
+    leadOwner.token,
+  )
+  const leadFirmId = resultOf(leadFirmResult)?.firm?.id
+  const otherLeadFirmResult = await call(
+    'createFirm',
+    { displayName: 'Other Lead Firm', timezone: 'UTC' },
+    otherLeadOwner.token,
+  )
+  const otherLeadFirmId = resultOf(otherLeadFirmResult)?.firm?.id
+
+  async function inviteAndAccept(inviter, firmId, email, role, invitee) {
+    const invite = resultOf(
+      await call('createFirmInvitation', { firmId, email, role }, inviter.token),
+    )
+    return call('acceptFirmInvitation', { token: invite.token }, invitee.token)
+  }
+  await inviteAndAccept(leadOwner, leadFirmId, leadAdmin.email, 'admin', leadAdmin)
+  await inviteAndAccept(leadOwner, leadFirmId, leadManager.email, 'manager', leadManager)
+  await inviteAndAccept(leadOwner, leadFirmId, leadStaff.email, 'staff', leadStaff)
+
+  const iso = (offsetMs) => new Date(Date.now() + offsetMs).toISOString()
+  const lead1Result = await call(
+    'createLead',
+    {
+      firmId: leadFirmId,
+      displayName: 'Avery Synthetic',
+      companyName: 'Northwind Demo LLC',
+      email: 'Avery@Example.com',
+      phone: '+1 (555) 010-1000',
+      source: 'referral',
+      serviceInterest: 'Bookkeeping',
+      notes: 'Interested in monthly bookkeeping.',
+      nextFollowUpAt: iso(2 * 24 * 60 * 60 * 1000),
+      assignedTo: leadStaff.uid,
+    },
+    leadManager.token,
+  )
+  const lead1 = resultOf(lead1Result)?.lead
+  check(
+    'manager creates a normalized lead assigned to active staff',
+    lead1Result.status === 200 &&
+      lead1?.email === 'avery@example.com' &&
+      lead1?.assignedTo === leadStaff.uid &&
+      lead1?.status === 'new' &&
+      lead1?.nextActionState === 'upcoming',
+    JSON.stringify({ status: lead1Result.status, id: lead1?.id }),
+  )
+  const lead1Doc = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('leads')
+    .doc(lead1.id)
+    .get()
+  const lead1CreatedActivity = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('leads')
+    .doc(lead1.id)
+    .collection('activity')
+    .get()
+  check(
+    'lead document is firm-scoped with creator metadata and creation activity',
+    lead1Doc.exists &&
+      lead1Doc.get('createdBy') === leadManager.uid &&
+      lead1Doc.get('isOpen') === true &&
+      lead1CreatedActivity.docs.some((doc) => doc.get('type') === 'lead_created'),
+  )
+
+  // Validation + duplicate review gate.
+  const missingContact = await call(
+    'createLead',
+    { firmId: leadFirmId, displayName: 'No Contact', source: 'other' },
+    leadOwner.token,
+  )
+  check('lead requires at least one contact method', missingContact.status === 400)
+
+  const duplicateAttempt = await call(
+    'createLead',
+    {
+      firmId: leadFirmId,
+      displayName: 'Different Name',
+      email: 'AVERY@example.com',
+      source: 'website',
+    },
+    leadOwner.token,
+  )
+  check(
+    'unacknowledged probable duplicate is blocked server-side',
+    duplicateAttempt.status >= 400 && errorStatus(duplicateAttempt) === 'FAILED_PRECONDITION',
+  )
+  const duplicateLookup = await call(
+    'findLeadDuplicateCandidates',
+    {
+      firmId: leadFirmId,
+      displayName: 'Avery Synthetic',
+      companyName: ' northwind demo llc ',
+      email: 'avery@example.com',
+      phone: '+1 555-010-1000',
+    },
+    leadManager.token,
+  )
+  const candidates = resultOf(duplicateLookup)?.candidates ?? []
+  check(
+    'duplicate candidates match normalized email, phone, and name+company',
+    candidates.length === 1 &&
+      candidates[0].id === lead1.id &&
+      candidates[0].reasons.includes('email') &&
+      candidates[0].reasons.includes('phone') &&
+      candidates[0].reasons.includes('name_company'),
+    JSON.stringify(candidates[0]?.reasons),
+  )
+  const crossFirmLookup = resultOf(
+    await call(
+      'findLeadDuplicateCandidates',
+      { firmId: otherLeadFirmId, email: 'avery@example.com', phone: '+1 555 010 1000' },
+      otherLeadOwner.token,
+    ),
+  )
+  check(
+    'duplicate lookup is firm-scoped (no cross-firm candidates)',
+    crossFirmLookup?.candidates?.length === 0,
+  )
+  const duplicateCreated = await call(
+    'createLead',
+    {
+      firmId: leadFirmId,
+      displayName: 'Avery Duplicate Synthetic',
+      email: 'avery@example.com',
+      source: 'website',
+      acknowledgedDuplicateIds: [lead1.id],
+    },
+    leadOwner.token,
+  )
+  check(
+    'duplicate creation succeeds only after explicit acknowledgement',
+    duplicateCreated.status === 200 && resultOf(duplicateCreated)?.duplicateReviewPassed === true,
+  )
+  const leadDuplicateId = resultOf(duplicateCreated)?.lead?.id
+
+  // Staff edit/assignment rules.
+  const staffDeniedAssign = await call(
+    'assignLead',
+    { firmId: leadFirmId, leadId: lead1.id, assignedTo: leadManager.uid },
+    leadStaff.token,
+  )
+  const staffForcedAssign = await call(
+    'createLead',
+    { firmId: leadFirmId, displayName: 'Staff Lead', phone: '+1 555 010 2000', source: 'phone' },
+    leadStaff.token,
+  )
+  check(
+    'staff cannot reassign leads and staff-created leads auto-assign to self',
+    staffDeniedAssign.status >= 400 &&
+      staffForcedAssign.status === 200 &&
+      resultOf(staffForcedAssign)?.lead?.assignedTo === leadStaff.uid,
+  )
+  const staffLeadId = resultOf(staffForcedAssign)?.lead?.id
+  const managerLeadResult = await call(
+    'createLead',
+    {
+      firmId: leadFirmId,
+      displayName: 'Manager Lead',
+      companyName: 'Harbor Demo',
+      email: 'harbor@example.invalid',
+      source: 'website',
+      assignedTo: leadManager.uid,
+    },
+    leadManager.token,
+  )
+  const managerLeadId = resultOf(managerLeadResult)?.lead?.id
+  const staffEditOther = await call(
+    'updateLead',
+    { firmId: leadFirmId, leadId: managerLeadId, notes: 'Should fail' },
+    leadStaff.token,
+  )
+  const staffEditAssigned = await call(
+    'updateLead',
+    { firmId: leadFirmId, leadId: lead1.id, notes: 'Updated by assigned staff' },
+    leadStaff.token,
+  )
+  check(
+    'staff can edit only assigned leads',
+    staffEditOther.status >= 400 && staffEditAssigned.status === 200,
+  )
+  const staffReadOther = await call(
+    'getLead',
+    { firmId: leadFirmId, leadId: managerLeadId },
+    leadStaff.token,
+  )
+  check('staff can view firm leads read-only', staffReadOther.status === 200)
+  const outsiderRead = await call(
+    'getLead',
+    { firmId: leadFirmId, leadId: lead1.id },
+    leadOutsider.token,
+  )
+  const otherFirmRead = await call('listLeads', { firmId: leadFirmId }, otherLeadOwner.token)
+  check(
+    'non-members and other firms cannot read leads',
+    outsiderRead.status >= 400 && otherFirmRead.status >= 400,
+  )
+  const outsiderReadList = await call('listLeads', { firmId: leadFirmId }, leadOutsider.token)
+  check('unaffiliated user cannot list firm leads', outsiderReadList.status >= 400)
+
+  // Assignment + activity.
+  const assigned = await call(
+    'assignLead',
+    { firmId: leadFirmId, leadId: managerLeadId, assignedTo: leadStaff.uid },
+    leadManager.token,
+  )
+  check(
+    'manager can assign an active firm member',
+    assigned.status === 200 && resultOf(assigned)?.lead?.assignedTo === leadStaff.uid,
+  )
+  const assignedInactive = await call(
+    'assignLead',
+    { firmId: leadFirmId, leadId: managerLeadId, assignedTo: 'not-a-member' },
+    leadManager.token,
+  )
+  check('assignment rejects non-members', assignedInactive.status >= 400)
+
+  // Status transitions + activity.
+  const skipTransition = await call(
+    'changeLeadStatus',
+    { firmId: leadFirmId, leadId: lead1.id, status: 'won' },
+    leadManager.token,
+  )
+  check(
+    'invalid status transition is rejected server-side',
+    skipTransition.status >= 400 && errorStatus(skipTransition) === 'FAILED_PRECONDITION',
+  )
+  const contacted = await call(
+    'changeLeadStatus',
+    { firmId: leadFirmId, leadId: lead1.id, status: 'contacted' },
+    leadStaff.token,
+  )
+  check(
+    'assigned staff can move a lead to contacted and lastContactedAt is set',
+    contacted.status === 200 &&
+      resultOf(contacted)?.lead?.status === 'contacted' &&
+      Boolean(resultOf(contacted)?.lead?.lastContactedAt),
+  )
+  const qualified = await call(
+    'changeLeadStatus',
+    { firmId: leadFirmId, leadId: lead1.id, status: 'qualified' },
+    leadManager.token,
+  )
+  const backward = await call(
+    'changeLeadStatus',
+    { firmId: leadFirmId, leadId: lead1.id, status: 'contacted' },
+    leadManager.token,
+  )
+  check(
+    'qualified transition allowed and backwards transition blocked',
+    qualified.status === 200 && backward.status >= 400,
+  )
+  const lostWithoutReason = await call(
+    'changeLeadStatus',
+    { firmId: leadFirmId, leadId: managerLeadId, status: 'lost', closedReason: '' },
+    leadManager.token,
+  )
+  const lostWithReason = await call(
+    'changeLeadStatus',
+    {
+      firmId: leadFirmId,
+      leadId: managerLeadId,
+      status: 'lost',
+      closedReason: 'Chose another provider.',
+    },
+    leadManager.token,
+  )
+  const lost = resultOf(lostWithReason)?.lead
+  const reopenLost = await call(
+    'changeLeadStatus',
+    { firmId: leadFirmId, leadId: managerLeadId, status: 'contacted' },
+    leadManager.token,
+  )
+  check(
+    'lost requires a reason, clears next action, and is terminal',
+    lostWithoutReason.status === 400 &&
+      lostWithReason.status === 200 &&
+      lost?.status === 'lost' &&
+      lost?.isOpen === false &&
+      lost?.closedReason === 'Chose another provider.' &&
+      lost?.nextFollowUpAt === null &&
+      reopenLost.status >= 400,
+  )
+  const wonWalk = await call(
+    'createLead',
+    {
+      firmId: leadFirmId,
+      displayName: 'Won Walk Lead',
+      email: 'won@example.invalid',
+      source: 'event',
+    },
+    leadManager.token,
+  )
+  const wonId = resultOf(wonWalk)?.lead?.id
+  for (const status of ['contacted', 'qualified', 'proposal', 'won']) {
+    await call('changeLeadStatus', { firmId: leadFirmId, leadId: wonId, status }, leadManager.token)
+  }
+  const wonLead = resultOf(
+    await call('getLead', { firmId: leadFirmId, leadId: wonId }, leadOwner.token),
+  )?.lead
+  check(
+    'lead can walk through full pipeline to won',
+    wonLead?.status === 'won' && wonLead?.isOpen === false,
+  )
+
+  const noteResult = await call(
+    'addLeadActivity',
+    { firmId: leadFirmId, leadId: staffLeadId, note: 'Called prospect; emailed service list.' },
+    leadStaff.token,
+  )
+  check('assigned staff can add a note activity', noteResult.status === 200)
+
+  // Follow-up filter fixtures and update activity.
+  const overdueLead = await call(
+    'createLead',
+    {
+      firmId: leadFirmId,
+      displayName: 'Overdue Lead',
+      email: 'overdue@example.invalid',
+      source: 'social',
+      nextFollowUpAt: iso(-2 * 24 * 60 * 60 * 1000),
+    },
+    leadOwner.token,
+  )
+  const todayLead = await call(
+    'createLead',
+    {
+      firmId: leadFirmId,
+      displayName: 'Today Lead',
+      email: 'today@example.invalid',
+      source: 'social',
+      nextFollowUpAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    },
+    leadOwner.token,
+  )
+  const noNextLead = await call(
+    'createLead',
+    {
+      firmId: leadFirmId,
+      displayName: 'No Next Lead',
+      email: 'nonext@example.invalid',
+      source: 'networking',
+    },
+    leadOwner.token,
+  )
+  const nextActionUpdate = await call(
+    'updateLead',
+    {
+      firmId: leadFirmId,
+      leadId: leadStaff.uid === '' ? staffLeadId : staffLeadId,
+      nextFollowUpAt: iso(3 * 24 * 60 * 60 * 1000),
+    },
+    leadOwner.token,
+  )
+  check(
+    'lead detail update + separate next action filter fixtures created',
+    overdueLead.status === 200 &&
+      todayLead.status === 200 &&
+      noNextLead.status === 200 &&
+      nextActionUpdate.status === 200 &&
+      resultOf(nextActionUpdate)?.lead?.hasOwnProperty('nextActionState'),
+  )
+
+  // Search/filter/cursor pagination and index verification.
+  const page1 = resultOf(await call('listLeads', { firmId: leadFirmId, limit: 2 }, leadOwner.token))
+  const page2 = resultOf(
+    await call(
+      'listLeads',
+      { firmId: leadFirmId, limit: 2, cursor: page1?.nextCursor },
+      leadOwner.token,
+    ),
+  )
+  const pageIds = new Set([...(page1?.items ?? []), ...(page2?.items ?? [])].map((item) => item.id))
+  check(
+    'lead list is bounded with cursor pagination and no duplicate rows',
+    page1?.items?.length === 2 &&
+      Boolean(page1?.nextCursor) &&
+      page2?.items?.length === 2 &&
+      pageIds.size === 4,
+  )
+  const overLimit = await call('listLeads', { firmId: leadFirmId, limit: 51 }, leadOwner.token)
+  check('lead list rejects limit above 50', overLimit.status === 400)
+
+  const byStatus = resultOf(
+    await call('listLeads', { firmId: leadFirmId, status: 'qualified' }, leadOwner.token),
+  )
+  check(
+    'status filter returns only matching leads',
+    byStatus?.items?.length >= 1 && byStatus.items.every((i) => i.status === 'qualified'),
+  )
+  const byOwner = resultOf(
+    await call('listLeads', { firmId: leadFirmId, assignedTo: leadStaff.uid }, leadOwner.token),
+  )
+  check(
+    'owner filter returns only leads assigned to that member',
+    byOwner?.items?.length >= 1 && byOwner.items.every((i) => i.assignedTo === leadStaff.uid),
+  )
+  const unassigned = resultOf(
+    await call('listLeads', { firmId: leadFirmId, assignedTo: 'unassigned' }, leadOwner.token),
+  )
+  check(
+    'unassigned filter returns unassigned leads',
+    unassigned?.items?.length >= 1 && unassigned.items.every((i) => i.assignedTo === null),
+  )
+  const bySource = resultOf(
+    await call('listLeads', { firmId: leadFirmId, source: 'social' }, leadOwner.token),
+  )
+  check(
+    'source filter returns only matching leads',
+    bySource?.items?.length >= 2 && bySource.items.every((i) => i.source === 'social'),
+  )
+  const combinedFilter = await call(
+    'listLeads',
+    { firmId: leadFirmId, status: 'qualified', assignedTo: leadStaff.uid },
+    leadOwner.token,
+  )
+  check(
+    'combined status + owner filter runs with the configured index',
+    combinedFilter.status === 200 &&
+      resultOf(combinedFilter)?.items?.every(
+        (i) => i.status === 'qualified' && i.assignedTo === leadStaff.uid,
+      ),
+  )
+  const searchName = resultOf(
+    await call('listLeads', { firmId: leadFirmId, search: 'avery' }, leadOwner.token),
+  )
+  const searchCompany = resultOf(
+    await call('listLeads', { firmId: leadFirmId, search: 'northwind demo' }, leadOwner.token),
+  )
+  const searchEmail = resultOf(
+    await call(
+      'listLeads',
+      { firmId: leadFirmId, search: 'today@example.invalid' },
+      leadOwner.token,
+    ),
+  )
+  check(
+    'search matches name, company phrase, and email tokens',
+    searchName?.items?.some((i) => i.id === lead1.id) &&
+      searchCompany?.items?.some((i) => i.id === lead1.id) &&
+      searchEmail?.items?.some((i) => i.id === resultOf(todayLead)?.lead?.id),
+  )
+  const searchWithFilter = await call(
+    'listLeads',
+    { firmId: leadFirmId, search: 'avery', status: 'qualified' },
+    leadOwner.token,
+  )
+  check(
+    'search combined with status filter runs with the configured index',
+    searchWithFilter.status === 200,
+  )
+
+  const overdueList = resultOf(
+    await call('listLeads', { firmId: leadFirmId, nextAction: 'overdue' }, leadOwner.token),
+  )
+  const todayList = resultOf(
+    await call('listLeads', { firmId: leadFirmId, nextAction: 'today' }, leadOwner.token),
+  )
+  const upcomingList = resultOf(
+    await call('listLeads', { firmId: leadFirmId, nextAction: 'upcoming' }, leadOwner.token),
+  )
+  const noneList = resultOf(
+    await call('listLeads', { firmId: leadFirmId, nextAction: 'none' }, leadOwner.token),
+  )
+  check(
+    'next-action filters return bounded follow-up buckets with valid indicators',
+    overdueList?.items?.some((i) => i.id === resultOf(overdueLead)?.lead?.id) &&
+      todayList?.items?.some((i) => i.id === resultOf(todayLead)?.lead?.id) &&
+      upcomingList?.items?.every((i) => i.nextActionState === 'upcoming') &&
+      noneList?.items?.some((i) => i.id === resultOf(noNextLead)?.lead?.id),
+  )
+  const combinedNext = await call(
+    'listLeads',
+    { firmId: leadFirmId, nextAction: 'overdue', status: 'new' },
+    leadOwner.token,
+  )
+  check('next-action filters reject unsupported combinations', combinedNext.status === 400)
+
+  const summary = resultOf(await call('getLeadSummary', { firmId: leadFirmId }, leadOwner.token))
+  check(
+    'pipeline summary returns stage counts and follow-up counts',
+    summary?.stageCounts?.new >= 1 &&
+      summary?.stageCounts?.won >= 1 &&
+      summary?.stageCounts?.lost >= 1 &&
+      summary?.followUps?.overdue >= 1 &&
+      summary?.followUps?.dueToday >= 1 &&
+      summary?.followUps?.noNextAction >= 1,
+  )
+
+  const detail = resultOf(
+    await call('getLead', { firmId: leadFirmId, leadId: lead1.id }, leadStaff.token),
+  )
+  const activityPage1 = await call(
+    'listLeadActivity',
+    { firmId: leadFirmId, leadId: lead1.id, limit: 1 },
+    leadStaff.token,
+  )
+  const act1 = resultOf(activityPage1)
+  const activityPage2 = await call(
+    'listLeadActivity',
+    { firmId: leadFirmId, leadId: lead1.id, limit: 1, cursor: act1?.nextCursor },
+    leadStaff.token,
+  )
+  check(
+    'lead detail includes activity history and activity pagination is bounded',
+    detail?.lead?.id === lead1.id &&
+      detail?.activity?.items?.some((item) => item.type === 'status_changed') &&
+      act1?.items?.length === 1 &&
+      act1?.nextCursor &&
+      resultOf(activityPage2)?.items?.[0]?.id !== act1.items[0].id,
+  )
+
+  // Direct Firestore rules for leads/activity: read scoped, writes denied.
+  const leadStaffReadRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/leads/${lead1.id}`,
+    leadStaff.token,
+  )
+  const otherFirmLeadRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/leads/${lead1.id}`,
+    otherLeadOwner.token,
+  )
+  const leadWriteRule = await rulesRequest(
+    'PATCH',
+    `firms/${leadFirmId}/leads/${lead1.id}?updateMask.fieldPaths=displayName`,
+    leadOwner.token,
+    { fields: { displayName: { stringValue: 'Forged' } } },
+  )
+  const activityRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/leads/${lead1.id}/activity/${lead1CreatedActivity.docs[0].id}`,
+    leadStaff.token,
+  )
+  const otherFirmActivityRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/leads/${lead1.id}/activity/${lead1CreatedActivity.docs[0].id}`,
+    otherLeadOwner.token,
+  )
+  const activityWriteRule = await rulesRequest(
+    'PATCH',
+    `firms/${leadFirmId}/leads/${lead1.id}/activity/fake`,
+    leadOwner.token,
+    { fields: { summary: { stringValue: 'Forged' } } },
+  )
+  check(
+    'rules allow active firm members to read leads/activity but deny cross-firm and all writes',
+    leadStaffReadRule === 200 &&
+      activityRule === 200 &&
+      otherFirmLeadRule >= 400 &&
+      otherFirmActivityRule >= 400 &&
+      leadWriteRule >= 400 &&
+      activityWriteRule >= 400,
+    JSON.stringify({
+      leadStaffReadRule,
+      activityRule,
+      otherFirmLeadRule,
+      otherFirmActivityRule,
+      leadWriteRule,
+      activityWriteRule,
+    }),
+  )
+  check(
+    'duplicate created lead remains a separate record (no auto-merge)',
+    leadDuplicateId !== lead1.id,
+  )
+
   const failed = results.filter((result) => !result.pass)
   console.log(`SUMMARY ${results.length - failed.length}/${results.length} checks passed`)
   if (failed.length > 0) {

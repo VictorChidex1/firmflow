@@ -36,6 +36,17 @@ service cloud.firestore {
         allow read: if isActiveMember(firmId);
         allow write: if false;
       }
+
+      // Leads + activity: verified active members of this firm may read; all writes via Functions.
+      match /leads/{leadId} {
+        allow read: if isActiveMember(firmId);
+        allow write: if false;
+
+        match /activity/{activityId} {
+          allow read: if isActiveMember(firmId);
+          allow write: if false;
+        }
+      }
     }
 
     // Platform-admin allowlist, contact inbox, invitations, audit events, slugs,

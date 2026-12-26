@@ -115,16 +115,18 @@ describe('Firm Workspace shell and routing (/app)', () => {
     renderApp('/app')
 
     const nav = await screen.findByRole('navigation', { name: 'Primary navigation' })
-    await user.click(within(nav).getByRole('link', { name: 'Leads' }))
+    await user.click(within(nav).getByRole('link', { name: 'Clients' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Leads' })).toBeInTheDocument()
-    expect(screen.getByText(/Lead management arrives in Phase 4\./)).toBeInTheDocument()
-    expect(within(nav).getByRole('link', { name: 'Leads' })).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Clients' })).toBeInTheDocument()
+    expect(screen.getByText('Not implemented yet')).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Clients' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
 
   it('renders an honest placeholder for module routes still in later phases', async () => {
     const routes: Array<[string, string]> = [
-      ['/app/leads', 'Leads'],
       ['/app/clients', 'Clients'],
       ['/app/onboarding', 'Onboarding'],
       ['/app/tasks', 'Tasks'],

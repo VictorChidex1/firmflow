@@ -173,6 +173,17 @@ It verifies rules isolation between two synthetic firms, role permissions, invit
 suspended/removed member revocation, cross-firm callable denial, ownership transfer, and audit
 events. See `docs/DATA_MODEL.md` for the tenancy model/role matrix and production deploy runbook.
 
+**Phase 4 — Leads (local emulator):** `/app/leads` provides a bounded, firm-scoped lead
+pipeline with stage summary counts, follow-up focus views (overdue, due today, no next
+action), search, status/owner/source filters and cursor pagination. `/app/leads/:leadId`
+shows contact details, validated status transitions (closed statuses are terminal; lost/
+disqualified require a reason), next-action date/time in the firm timezone, owner
+assignment, notes, and paginated activity history. Creating/editing checks firm-scoped
+duplicates (normalized email, phone, name + company) and requires either opening an
+existing lead or explicit acknowledgement before saving — no automatic merge. Owner/Admin/
+Manager manage all leads; Staff can view all firm leads, edit/status-update only assigned
+leads, add notes there, and create leads auto-assigned to themselves.
+
 **Production bootstrap (requires Blaze + approval):** enable Email/Password in Firebase Auth,
 deploy Functions + Firestore rules/indexes, create the admin user and `platformAdmins/{uid}`
 document. Staging on Vercel remains frontend-only, so Phase 3 works on the local emulator until

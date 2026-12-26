@@ -11,6 +11,7 @@ import { ClientsPage } from '@/features/clients/ClientsPage'
 import { OverviewPage } from '@/features/dashboard/OverviewPage'
 import { EnquiriesPage } from '@/features/enquiries/EnquiriesPage'
 import { FollowUpsPage } from '@/features/follow-ups/FollowUpsPage'
+import { LeadDetailPage } from '@/features/leads/LeadDetailPage'
 import { LeadsPage } from '@/features/leads/LeadsPage'
 import { NotFoundPage } from '@/features/not-found/NotFoundPage'
 import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
@@ -103,6 +104,7 @@ export const appRoutes: RouteObject[] = [
     children: [
       { index: true, element: <OverviewPage /> },
       { path: 'leads', element: <LeadsPage /> },
+      { path: 'leads/:leadId', element: <LeadDetailPage /> },
       { path: 'clients', element: <ClientsPage /> },
       { path: 'onboarding', element: <OnboardingPage /> },
       { path: 'tasks', element: <TasksPage /> },
