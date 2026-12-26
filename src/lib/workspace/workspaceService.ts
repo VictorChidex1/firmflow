@@ -1,9 +1,11 @@
-import type {
-  CreateFirmInput,
-  FirmRole,
-  FirmMemberStatus,
-  AssignableFirmRole,
-  UpdateFirmSettingsInput,
+import {
+  EMPTY_FIRM_CONTACT,
+  type CreateFirmInput,
+  type FirmRole,
+  type FirmMemberStatus,
+  type FirmContact,
+  type AssignableFirmRole,
+  type UpdateFirmSettingsInput,
 } from '@firmflow/shared'
 
 export interface UserProfile {
@@ -20,8 +22,22 @@ export interface FirmSummary {
   displayName: string
   slug: string
   timezone: string
+  locale: string
+  contact: FirmContact
   status: string
   role: FirmRole
+  createdAt: string | null
+}
+
+export interface FirmAuditEvent {
+  id: string
+  actorUid: string
+  actorLabel: string
+  action: string
+  resourceType: string
+  resourceId: string
+  result: string
+  createdAt: string | null
 }
 
 export interface WorkspaceData {
@@ -121,6 +137,21 @@ function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 }
 
+function parseContact(raw: unknown): FirmContact {
+  const data = asRecord(raw)
+  return {
+    email: asString(data.email),
+    phone: asString(data.phone),
+    website: asString(data.website),
+    addressLine1: asString(data.addressLine1),
+    addressLine2: asString(data.addressLine2),
+    city: asString(data.city),
+    region: asString(data.region),
+    postalCode: asString(data.postalCode),
+    country: asString(data.country),
+  }
+}
+
 function parseProfile(raw: unknown): UserProfile {
   const data = asRecord(raw)
   return {
@@ -143,8 +174,11 @@ export function parseWorkspaceData(raw: unknown): WorkspaceData {
       displayName: asString(firm.displayName),
       slug: asString(firm.slug),
       timezone: asString(firm.timezone, 'UTC'),
+      locale: asString(firm.locale, 'en-US'),
+      contact: parseContact(firm.contact),
       status: asString(firm.status, 'active'),
       role: asString(firm.role, 'staff') as FirmRole,
+      createdAt: asNullableString(firm.createdAt),
     }
   })
   return { profile: parseProfile(data.profile), firms }
@@ -258,8 +292,11 @@ export async function acceptFirmInvitation(
       displayName: asString(firm.displayName),
       slug: asString(firm.slug),
       timezone: asString(firm.timezone, 'UTC'),
+      locale: asString(firm.locale, 'en-US'),
+      contact: parseContact(firm.contact),
       status: asString(firm.status, 'active'),
       role: asString(firm.role, 'staff') as FirmRole,
+      createdAt: asNullableString(firm.createdAt),
     },
     replayed: raw.replayed === true,
   }
@@ -292,4 +329,34 @@ export async function transferFirmOwnership(input: {
   memberUid: string
 }): Promise<void> {
   await callFunction<unknown>('transferFirmOwnership', input)
+}
+
+export async function revokeMySessions(): Promise<void> {
+  await callFunction<unknown>('revokeMySessions', {})
+}
+
+export async function fetchFirmAuditEvents(firmId: string, limit = 10): Promise<FirmAuditEvent[]> {
+  const raw = await callFunction<{ events?: unknown }>('listFirmAuditEvents', { firmId, limit })
+  if (!Array.isArray(raw.events)) return []
+  return raw.events.map((entry) => {
+    const event = asRecord(entry)
+    return {
+      id: asString(event.id),
+      actorUid: asString(event.actorUid),
+      actorLabel: asString(event.actorLabel, 'Firm member'),
+      action: asString(event.action),
+      resourceType: asString(event.resourceType),
+      resourceId: asString(event.resourceId),
+      result: asString(event.result, 'success'),
+      createdAt: asNullableString(event.createdAt),
+    }
+  })
+}
+
+export async function leaveFirm(firmId: string): Promise<void> {
+  await callFunction<unknown>('leaveFirm', { firmId })
+}
+
+export function emptyFirmContact(): FirmContact {
+  return { ...EMPTY_FIRM_CONTACT }
 }

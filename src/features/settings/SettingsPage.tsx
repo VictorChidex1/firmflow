@@ -1,53 +1,28 @@
 import { FIRM_ROLE_LABELS, type FirmRole } from '@firmflow/shared'
-import { Building2, Settings } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
+import { Building2, Clock3, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { PageHeader } from '@/components/common/PageHeader'
+import { StatusBadge } from '@/components/common/StatusBadge'
 import { EmptyState } from '@/components/feedback/EmptyState'
-import { FormField } from '@/components/forms/FormField'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { Card, CardContent } from '@/components/ui/card'
 import { useWorkspace } from '@/lib/workspace/workspaceContext'
-import { formatTimeZoneLabel, getTimeZoneOptions } from '@/lib/workspace/timezones'
-import { updateFirmSettings, workspaceErrorMessage } from '@/lib/workspace/workspaceService'
 
-/** Active firm settings: editable by owner/admin, read-only for manager/staff. */
+import { AccountSecuritySettings } from './AccountSecuritySettings'
+import { DangerZoneCard } from './DangerZoneCard'
+import { FirmContactSettings } from './FirmContactSettings'
+import { FirmProfileSettings } from './FirmProfileSettings'
+import { RecentAuditActivity } from './RecentAuditActivity'
+import { TeamAccessCard } from './TeamAccessCard'
+import { localeLabel } from './settingsLabels'
+
+const SECTION_LINK_CLASS =
+  'whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-subtle hover:text-brand-navy focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+
+/** Active firm and account settings: profile, contact, security, team, audit, danger zone. */
 export function SettingsPage() {
-  const { activeFirm, activeRole, profile, refresh } = useWorkspace()
-  const [displayName, setDisplayName] = useState(activeFirm?.displayName ?? '')
-  const [timezone, setTimezone] = useState(activeFirm?.timezone ?? 'UTC')
-  const [nameError, setNameError] = useState<string | undefined>()
-  const [formError, setFormError] = useState<string | undefined>()
-  const [success, setSuccess] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const timezones = useMemo(() => getTimeZoneOptions(timezone), [timezone])
-
-  const accountCard = (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base text-brand-navy">Your account</CardTitle>
-        <CardDescription>Profile details are managed through Firebase Auth.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <dl className="space-y-3 text-sm">
-          <div className="flex justify-between gap-3">
-            <dt className="text-text-muted">Name</dt>
-            <dd className="min-w-0 truncate font-medium text-brand-navy">
-              {profile?.displayName || '—'}
-            </dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-text-muted">Email</dt>
-            <dd className="min-w-0 truncate font-medium text-brand-navy">
-              {profile?.email || '—'}
-            </dd>
-          </div>
-        </dl>
-      </CardContent>
-    </Card>
-  )
+  const { activeFirm, activeRole, profile } = useWorkspace()
 
   if (!activeFirm) {
     return (
@@ -67,146 +42,93 @@ export function SettingsPage() {
             />
           </CardContent>
         </Card>
-        {accountCard}
+        <AccountSecuritySettings />
       </div>
     )
   }
 
   const canEdit = activeRole === 'owner' || activeRole === 'admin'
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!activeFirm || saving || !canEdit) return
-    const trimmed = displayName.trim()
-    if (trimmed.length < 2) {
-      setNameError('Firm name must be at least 2 characters.')
-      return
-    }
-    setNameError(undefined)
-    setFormError(undefined)
-    setSuccess(null)
-    setSaving(true)
-    try {
-      await updateFirmSettings({ firmId: activeFirm.id, displayName: trimmed, timezone })
-      await refresh()
-      setSuccess('Firm settings saved.')
-    } catch (error) {
-      setFormError(
-        workspaceErrorMessage(error, 'We could not save firm settings. Please try again.'),
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
+  const roleLabel = FIRM_ROLE_LABELS[activeRole as FirmRole] ?? activeRole
+  const sectionLinks = [
+    { href: '#firm-profile', label: 'Firm profile' },
+    { href: '#contact-details', label: 'Contact details' },
+    { href: '#account-security', label: 'Account & security' },
+    { href: '#team-access', label: 'Team & access' },
+    ...(canEdit ? [{ href: '#recent-activity', label: 'Recent activity' }] : []),
+    { href: '#danger-zone', label: 'Danger zone' },
+  ]
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Firm details, timezone, and your current workspace role."
+        description="Manage firm profile, contact details, account security, team access, and workspace governance."
       />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg text-brand-navy">
-              <Building2 className="size-5 text-brand-blue" aria-hidden="true" />
-              Firm details
-            </CardTitle>
-            <CardDescription>
-              {canEdit
-                ? 'Update your firm name and operating timezone.'
-                : 'Only firm owners and admins can change firm settings.'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form noValidate onSubmit={handleSubmit} className="space-y-4">
-              {formError ? (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-state-danger/25 bg-state-danger-tint px-3 py-2 text-sm text-state-danger"
-                >
-                  {formError}
-                </p>
-              ) : null}
-              {success ? (
-                <p
-                  role="status"
-                  className="rounded-lg border border-state-success/25 bg-state-success-tint px-3 py-2 text-sm text-state-success"
-                >
-                  {success}
-                </p>
-              ) : null}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-border bg-surface-default px-5 py-4 shadow-xs">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue-tint text-brand-blue">
+            <Building2 className="size-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs text-text-muted">Active firm</p>
+            <p className="truncate text-sm font-semibold text-brand-navy">
+              {activeFirm.displayName}
+            </p>
+          </div>
+        </div>
+        <div className="hidden h-8 w-px bg-border sm:block" aria-hidden="true" />
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-text-muted">Status</span>
+          <StatusBadge label="Active" tone="success" />
+        </div>
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="size-4 text-text-muted" aria-hidden="true" />
+          <span className="text-xs text-text-muted">Role</span>
+          <span className="text-sm font-medium text-brand-navy">{roleLabel}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Clock3 className="size-4 text-text-muted" aria-hidden="true" />
+          <span className="text-sm text-text-secondary">
+            {activeFirm.timezone} · {localeLabel(activeFirm.locale)}
+          </span>
+        </div>
+        {profile?.email ? (
+          <span className="ml-auto hidden max-w-[18rem] truncate text-xs text-text-muted xl:inline">
+            {profile.email}
+          </span>
+        ) : null}
+      </div>
 
-              <FormField id="settings-firm-name" label="Firm name" error={nameError} required>
-                <Input
-                  id="settings-firm-name"
-                  value={displayName}
-                  disabled={!canEdit}
-                  onChange={(event) => {
-                    setDisplayName(event.target.value)
-                    if (nameError) setNameError(undefined)
-                  }}
-                  aria-invalid={nameError ? true : undefined}
-                />
-              </FormField>
+      {!canEdit ? (
+        <div
+          role="status"
+          className="rounded-xl border border-border bg-surface-canvas px-4 py-3 text-sm leading-relaxed text-text-secondary"
+        >
+          You have read-only access to firm settings. Only firm owners and admins can update the
+          firm profile and contact details.
+        </div>
+      ) : null}
 
-              <FormField id="settings-timezone" label="Firm timezone" required>
-                <select
-                  id="settings-timezone"
-                  value={timezone}
-                  disabled={!canEdit}
-                  onChange={(event) => setTimezone(event.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60"
-                >
-                  {timezones.map((zone) => (
-                    <option key={zone} value={zone}>
-                      {formatTimeZoneLabel(zone)} ({zone})
-                    </option>
-                  ))}
-                </select>
-              </FormField>
+      <div className="grid items-start gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <nav
+          aria-label="Settings sections"
+          className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface-default p-1.5 lg:sticky lg:top-24 lg:flex-col lg:overflow-visible"
+        >
+          {sectionLinks.map((link) => (
+            <a key={link.href} href={link.href} className={SECTION_LINK_CLASS}>
+              {link.label}
+            </a>
+          ))}
+        </nav>
 
-              {canEdit ? (
-                <Button type="submit" className="h-10" disabled={saving}>
-                  {saving ? 'Saving…' : 'Save firm settings'}
-                </Button>
-              ) : null}
-            </form>
-          </CardContent>
-        </Card>
-
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base text-brand-navy">
-                <Settings className="size-4 text-brand-blue" aria-hidden="true" />
-                Workspace reference
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="space-y-3 text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-text-muted">Firm reference</dt>
-                  <dd className="font-medium text-brand-navy">
-                    {activeFirm.slug || activeFirm.id}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-text-muted">Status</dt>
-                  <dd className="font-medium text-state-success">{activeFirm.status}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-text-muted">Your role</dt>
-                  <dd className="font-medium text-brand-navy">
-                    {FIRM_ROLE_LABELS[activeRole as FirmRole] ?? activeRole}
-                  </dd>
-                </div>
-              </dl>
-            </CardContent>
-          </Card>
-
-          {accountCard}
+        <div className="min-w-0 space-y-6">
+          <FirmProfileSettings canEdit={canEdit} />
+          <FirmContactSettings canEdit={canEdit} />
+          <AccountSecuritySettings />
+          <TeamAccessCard />
+          {canEdit ? <RecentAuditActivity /> : null}
+          <DangerZoneCard />
         </div>
       </div>
     </div>

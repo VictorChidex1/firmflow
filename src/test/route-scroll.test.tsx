@@ -25,6 +25,7 @@ vi.mock('@/lib/auth/authService', () => ({
   reloadCurrentUser: authMocks.reload,
   resendVerificationEmail: authMocks.resend,
   sendPasswordResetEmail: authMocks.reset,
+  updateCurrentUserDisplayName: vi.fn(),
 }))
 
 const workspaceMocks = vi.hoisted(() => ({ fetch: vi.fn() }))

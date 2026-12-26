@@ -10,9 +10,12 @@ import {
   normalizeEmail,
   parseInput,
   requireActiveMember,
+  EMPTY_FIRM_CONTACT,
+  readFirmContact,
   requireRole,
   requireVerifiedAuth,
   slugifyFirmName,
+  asRecord,
   type FirmRoleValue,
 } from './tenancy'
 import { createFirmSchema, updateFirmSettingsSchema } from './tenancy-schema'
@@ -60,6 +63,8 @@ export const createFirm = onCall(CALLABLE_OPTIONS, async (request) => {
       ownerUid: caller.uid,
       status: 'active',
       timezone: parsed.timezone,
+      locale: parsed.locale,
+      contact: { ...EMPTY_FIRM_CONTACT },
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     })
@@ -93,6 +98,8 @@ export const createFirm = onCall(CALLABLE_OPTIONS, async (request) => {
       displayName: parsed.displayName,
       slug,
       timezone: parsed.timezone,
+      locale: parsed.locale,
+      contact: { ...EMPTY_FIRM_CONTACT },
       status: 'active',
       role: 'owner',
     },
@@ -109,37 +116,81 @@ export const updateFirmSettings = onCall(CALLABLE_OPTIONS, async (request) => {
   const allowed: FirmRoleValue[] = ['owner', 'admin']
   requireRole(context.role, allowed)
 
+  let updated: {
+    displayName?: string
+    timezone?: string
+    locale?: string
+    contact?: Record<string, string>
+  } = {}
+
   await db.runTransaction(async (transaction) => {
     const freshFirm = await transaction.get(context.firmRef)
     if (!freshFirm.exists || dataOf(freshFirm).status !== 'active') {
       throw new HttpsError('failed-precondition', 'This firm is not active.')
     }
-    transaction.set(
-      context.firmRef,
-      {
-        displayName: parsed.displayName,
-        timezone: parsed.timezone,
-        updatedAt: FieldValue.serverTimestamp(),
-      },
-      { merge: true },
-    )
-    transaction.set(
-      context.firmRef.collection('auditEvents').doc(),
-      auditEventDoc({
-        actorUid: caller.uid,
-        action: 'firm.settings_updated',
-        resourceType: 'firm',
-        resourceId: parsed.firmId,
-        safeMetadata: { timezone: parsed.timezone },
-      }),
-    )
+    const current = dataOf(freshFirm)
+    const changes: Record<string, unknown> = {}
+    const changedFields: string[] = []
+
+    if (parsed.displayName !== undefined && parsed.displayName !== current.displayName) {
+      changes.displayName = parsed.displayName
+      changedFields.push('displayName')
+    }
+    if (parsed.timezone !== undefined && parsed.timezone !== current.timezone) {
+      changes.timezone = parsed.timezone
+      changedFields.push('timezone')
+    }
+    if (parsed.locale !== undefined && parsed.locale !== current.locale) {
+      changes.locale = parsed.locale
+      changedFields.push('locale')
+    }
+    if (parsed.contact !== undefined) {
+      const nextContact = readFirmContact(parsed.contact)
+      const currentContact = readFirmContact(current.contact)
+      if (JSON.stringify(nextContact) !== JSON.stringify(currentContact)) {
+        changes.contact = nextContact
+        changedFields.push('contact')
+      }
+    }
+
+    if (changedFields.length > 0) {
+      transaction.set(
+        context.firmRef,
+        { ...changes, updatedAt: FieldValue.serverTimestamp() },
+        { merge: true },
+      )
+      transaction.set(
+        context.firmRef.collection('auditEvents').doc(),
+        auditEventDoc({
+          actorUid: caller.uid,
+          action: 'firm.settings_updated',
+          resourceType: 'firm',
+          resourceId: parsed.firmId,
+          safeMetadata: { fields: changedFields.join(',') },
+        }),
+      )
+    }
+
+    updated = {
+      ...(changes.displayName !== undefined ? { displayName: String(changes.displayName) } : {}),
+      ...(changes.timezone !== undefined ? { timezone: String(changes.timezone) } : {}),
+      ...(changes.locale !== undefined ? { locale: String(changes.locale) } : {}),
+      ...(changes.contact !== undefined
+        ? { contact: changes.contact as Record<string, string> }
+        : {}),
+    }
   })
 
+  const fresh = await context.firmRef.get()
+  const data = asRecord(fresh.data())
   return {
     firm: {
       id: parsed.firmId,
-      displayName: parsed.displayName,
-      timezone: parsed.timezone,
+      displayName: asString(data.displayName),
+      timezone: asString(data.timezone, 'UTC'),
+      locale: asString(data.locale, 'en-US'),
+      contact: readFirmContact(data.contact),
+      ...updated,
     },
   }
 })

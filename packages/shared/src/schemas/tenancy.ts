@@ -14,7 +14,34 @@ export type FirmMemberStatus = (typeof FIRM_MEMBER_STATUSES)[number]
 export const ASSIGNABLE_FIRM_ROLES = ['admin', 'manager', 'staff'] as const
 export type AssignableFirmRole = (typeof ASSIGNABLE_FIRM_ROLES)[number]
 
+export const SUPPORTED_FIRM_LOCALES = ['en-US', 'en-GB', 'en-CA', 'en-AU'] as const
+export type FirmLocale = (typeof SUPPORTED_FIRM_LOCALES)[number]
+
 export const INVITATION_TTL_DAYS = 7
+
+export interface FirmContact {
+  email: string
+  phone: string
+  website: string
+  addressLine1: string
+  addressLine2: string
+  city: string
+  region: string
+  postalCode: string
+  country: string
+}
+
+export const EMPTY_FIRM_CONTACT: FirmContact = {
+  email: '',
+  phone: '',
+  website: '',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  region: '',
+  postalCode: '',
+  country: '',
+}
 
 export function isValidTimeZone(value: string): boolean {
   try {
@@ -25,12 +52,54 @@ export function isValidTimeZone(value: string): boolean {
   }
 }
 
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const websitePattern = /^https?:\/\/[^\s]+$/i
+const phonePattern = /^[+0-9()\-.\s]{5,30}$/
+
 const emailSchema = z
   .string()
   .trim()
   .min(1, 'Enter an email address.')
   .max(254, 'Email must be 254 characters or fewer.')
   .email('Enter a valid email address.')
+
+export const firmContactSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .max(254, 'Contact email must be 254 characters or fewer.')
+    .refine((value) => value === '' || emailPattern.test(value), 'Enter a valid contact email.')
+    .default(''),
+  phone: z
+    .string()
+    .trim()
+    .max(30, 'Phone number must be 30 characters or fewer.')
+    .refine((value) => value === '' || phonePattern.test(value), 'Enter a valid phone number.')
+    .default(''),
+  website: z
+    .string()
+    .trim()
+    .max(300, 'Website URL must be 300 characters or fewer.')
+    .refine(
+      (value) => value === '' || websitePattern.test(value),
+      'Enter a valid URL starting with http:// or https://.',
+    )
+    .default(''),
+  addressLine1: z
+    .string()
+    .trim()
+    .max(160, 'Address line 1 must be 160 characters or fewer.')
+    .default(''),
+  addressLine2: z
+    .string()
+    .trim()
+    .max(160, 'Address line 2 must be 160 characters or fewer.')
+    .default(''),
+  city: z.string().trim().max(80, 'City must be 80 characters or fewer.').default(''),
+  region: z.string().trim().max(80, 'State or region must be 80 characters or fewer.').default(''),
+  postalCode: z.string().trim().max(24, 'Postal code must be 24 characters or fewer.').default(''),
+  country: z.string().trim().max(80, 'Country must be 80 characters or fewer.').default(''),
+})
 
 export const ensureUserProfileSchema = z.object({
   displayName: z
@@ -53,13 +122,30 @@ export const createFirmSchema = z.object({
     .min(1, 'Choose a timezone.')
     .max(64, 'Timezone is too long.')
     .refine(isValidTimeZone, 'Choose a valid timezone.'),
+  locale: z.enum(SUPPORTED_FIRM_LOCALES).default('en-US'),
 })
 
 const firmIdSchema = z.string().trim().min(1).max(128)
+const firmNameSchema = createFirmSchema.shape.displayName
+const timeZoneSchema = createFirmSchema.shape.timezone
+const localeSchema = createFirmSchema.shape.locale
 
-export const updateFirmSettingsSchema = createFirmSchema.extend({
-  firmId: firmIdSchema,
-})
+export const updateFirmSettingsSchema = z
+  .object({
+    firmId: firmIdSchema,
+    displayName: firmNameSchema.optional(),
+    timezone: timeZoneSchema.optional(),
+    locale: localeSchema.optional(),
+    contact: firmContactSchema.optional(),
+  })
+  .refine(
+    (value) =>
+      value.displayName !== undefined ||
+      value.timezone !== undefined ||
+      value.locale !== undefined ||
+      value.contact !== undefined,
+    { message: 'Provide at least one setting to update.' },
+  )
 
 export const listFirmTeamSchema = z.object({ firmId: firmIdSchema })
 
@@ -88,6 +174,13 @@ export const memberUidSchema = z.object({
   memberUid: z.string().trim().min(1).max(128),
 })
 
+export const leaveFirmSchema = z.object({ firmId: firmIdSchema })
+
+export const listFirmAuditEventsSchema = z.object({
+  firmId: firmIdSchema,
+  limit: z.number().int().min(1).max(25).optional(),
+})
+
 export const updateMemberRoleSchema = z.object({
   firmId: firmIdSchema,
   memberUid: z.string().trim().min(1).max(128),
@@ -104,3 +197,4 @@ export type CreateFirmInput = z.input<typeof createFirmSchema>
 export type UpdateFirmSettingsInput = z.input<typeof updateFirmSettingsSchema>
 export type InviteMemberInput = z.input<typeof inviteMemberSchema>
 export type UpdateMemberRoleInput = z.input<typeof updateMemberRoleSchema>
+export type FirmContactInput = z.input<typeof firmContactSchema>

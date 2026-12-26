@@ -84,7 +84,10 @@ export function SidebarNav({ onNavigate }: SidebarNavProps) {
           />
         </Link>
       </div>
-      <nav aria-label="Primary navigation" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+      <nav
+        aria-label="Primary navigation"
+        className="min-h-0 flex-1 space-y-6 overflow-y-auto px-3 py-5"
+      >
         <NavSection title="Workspace" items={WORKSPACE_NAV} onNavigate={onNavigate} />
         <NavSection title="Administration" items={adminItems} onNavigate={onNavigate} />
       </nav>

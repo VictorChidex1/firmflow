@@ -16,6 +16,7 @@ import {
   hashInvitationToken,
   invitationExpiryDate,
   normalizeEmail,
+  asRecord,
   parseInput,
   requireActiveMember,
   requireAuth,
@@ -28,6 +29,8 @@ import {
   invitationIdSchema,
   invitationTokenSchema,
   inviteMemberSchema,
+  leaveFirmSchema,
+  listFirmAuditEventsSchema,
   listFirmTeamSchema,
   memberUidSchema,
   transferOwnershipSchema,
@@ -586,4 +589,91 @@ export const transferFirmOwnership = onCall(CALLABLE_OPTIONS, async (request) =>
   })
 
   return { firmId: parsed.firmId, ownerUid: parsed.memberUid, previousOwnerRole: 'admin' }
+})
+
+/** Owner/admin-only bounded recent administrative audit trail. */
+export const listFirmAuditEvents = onCall(CALLABLE_OPTIONS, async (request) => {
+  const caller = requireVerifiedAuth(request)
+  const parsed = parseInput(listFirmAuditEventsSchema, request.data ?? {})
+  const db = getDb()
+  const context = await requireActiveMember(db, parsed.firmId, caller.uid)
+  requireRole(context.role, ['owner', 'admin'])
+
+  const limit = parsed.limit ?? 10
+  const snapshot = await context.firmRef
+    .collection('auditEvents')
+    .orderBy('createdAt', 'desc')
+    .limit(limit)
+    .get()
+
+  const actorUids = [
+    ...new Set(
+      snapshot.docs.map((doc) => asString(dataOf(doc).actorUid)).filter((uid) => uid.length > 0),
+    ),
+  ]
+  const actorLabels = new Map<string, string>()
+  await Promise.all(
+    actorUids.map(async (uid) => {
+      const memberSnap = await context.firmRef.collection('members').doc(uid).get()
+      const member = dataOf(memberSnap)
+      const label = asString(member.displayName) || asString(member.email) || 'Firm member'
+      actorLabels.set(uid, memberSnap.exists ? label : 'Firm member')
+    }),
+  )
+
+  return {
+    events: snapshot.docs.map((doc) => {
+      const data = dataOf(doc)
+      const actorUid = asString(data.actorUid)
+      return {
+        id: doc.id,
+        actorUid,
+        actorLabel: actorLabels.get(actorUid) ?? 'Firm member',
+        action: asString(data.action),
+        resourceType: asString(data.resourceType),
+        resourceId: asString(data.resourceId),
+        result: asString(data.result, 'success'),
+        safeMetadata: asRecord(data.safeMetadata),
+        createdAt: timestampToIso(data.createdAt),
+      }
+    }),
+  }
+})
+
+/** Non-owner active member voluntarily leaves the firm; owner must transfer ownership first. */
+export const leaveFirm = onCall(CALLABLE_OPTIONS, async (request) => {
+  const caller = requireVerifiedAuth(request)
+  const parsed = parseInput(leaveFirmSchema, request.data ?? {})
+  const db = getDb()
+  const firmRef = db.collection('firms').doc(parsed.firmId)
+  const memberRef = firmRef.collection('members').doc(caller.uid)
+  const auditRef = firmRef.collection('auditEvents').doc()
+
+  await db.runTransaction(async (transaction) => {
+    const [firmSnap, memberSnap] = await transaction.getAll(firmRef, memberRef)
+    const access = assertActiveMembershipSnapshots(firmSnap, memberSnap, caller.uid)
+    if (access.role === 'owner') {
+      throw new HttpsError(
+        'failed-precondition',
+        'Transfer ownership on the Team page before leaving this firm.',
+      )
+    }
+    transaction.set(
+      memberRef,
+      { status: 'removed', updatedAt: FieldValue.serverTimestamp() },
+      { merge: true },
+    )
+    transaction.set(
+      auditRef,
+      auditEventDoc({
+        actorUid: caller.uid,
+        action: 'member.left',
+        resourceType: 'member',
+        resourceId: caller.uid,
+        safeMetadata: { role: access.role },
+      }),
+    )
+  })
+
+  return { firmId: parsed.firmId, left: true }
 })

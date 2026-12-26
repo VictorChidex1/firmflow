@@ -19,6 +19,7 @@ const authMocks = vi.hoisted(() => ({
   reload: vi.fn(),
   resend: vi.fn(),
   reset: vi.fn(),
+  updateProfileName: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/authService', () => ({
@@ -32,6 +33,7 @@ vi.mock('@/lib/auth/authService', () => ({
   reloadCurrentUser: authMocks.reload,
   resendVerificationEmail: authMocks.resend,
   sendPasswordResetEmail: authMocks.reset,
+  updateCurrentUserDisplayName: authMocks.updateProfileName,
 }))
 
 const workspaceMocks = vi.hoisted(() => ({
@@ -42,6 +44,10 @@ const workspaceMocks = vi.hoisted(() => ({
   invite: vi.fn(),
   preview: vi.fn(),
   accept: vi.fn(),
+  updateSettings: vi.fn(),
+  fetchAudit: vi.fn(),
+  revokeSessions: vi.fn(),
+  leave: vi.fn(),
 }))
 
 vi.mock('@/lib/workspace/workspaceService', async (importOriginal) => {
@@ -55,6 +61,10 @@ vi.mock('@/lib/workspace/workspaceService', async (importOriginal) => {
     createFirmInvitation: workspaceMocks.invite,
     fetchInvitationPreview: workspaceMocks.preview,
     acceptFirmInvitation: workspaceMocks.accept,
+    updateFirmSettings: workspaceMocks.updateSettings,
+    fetchFirmAuditEvents: workspaceMocks.fetchAudit,
+    revokeMySessions: workspaceMocks.revokeSessions,
+    leaveFirm: workspaceMocks.leave,
   }
 })
 
@@ -86,13 +96,45 @@ const PROFILE = {
   updatedAt: null,
 }
 
+const CONTACT = {
+  email: 'hello@northwind.test',
+  phone: '+1 555 010 1000',
+  website: 'https://northwind.test',
+  addressLine1: '1 Market Street',
+  addressLine2: '',
+  city: 'New York',
+  region: 'NY',
+  postalCode: '10001',
+  country: 'United States',
+}
+
 const FIRM = {
   id: 'firm-1',
   displayName: 'Northwind Demo Advisory',
   slug: 'northwind-demo-advisory',
   timezone: 'UTC',
+  locale: 'en-US',
+  contact: CONTACT,
   status: 'active',
   role: 'owner',
+  createdAt: '2026-12-20T00:00:00.000Z',
+}
+
+const DEFAULT_TEAM = {
+  callerRole: 'owner',
+  members: [
+    {
+      uid: VERIFIED.uid,
+      email: VERIFIED.email,
+      displayName: 'Firm Owner',
+      role: 'owner',
+      status: 'active',
+      joinedAt: '2026-12-20T00:00:00.000Z',
+      createdAt: '2026-12-20T00:00:00.000Z',
+      updatedAt: null,
+    },
+  ],
+  invitations: [],
 }
 
 const WORKSPACE = { profile: PROFILE, firms: [FIRM] }
@@ -114,13 +156,18 @@ beforeEach(() => {
   authMocks.reload.mockReset()
   authMocks.resend.mockReset().mockResolvedValue(undefined)
   authMocks.reset.mockReset().mockResolvedValue(undefined)
+  authMocks.updateProfileName.mockReset().mockResolvedValue(undefined)
   workspaceMocks.fetch.mockReset().mockResolvedValue(WORKSPACE)
   workspaceMocks.ensureProfile.mockReset().mockResolvedValue(PROFILE)
   workspaceMocks.createFirm.mockReset()
-  workspaceMocks.fetchTeam.mockReset()
+  workspaceMocks.fetchTeam.mockReset().mockResolvedValue(DEFAULT_TEAM)
   workspaceMocks.invite.mockReset()
   workspaceMocks.preview.mockReset()
   workspaceMocks.accept.mockReset()
+  workspaceMocks.updateSettings.mockReset().mockResolvedValue(undefined)
+  workspaceMocks.fetchAudit.mockReset().mockResolvedValue([])
+  workspaceMocks.revokeSessions.mockReset().mockResolvedValue(undefined)
+  workspaceMocks.leave.mockReset().mockResolvedValue(undefined)
   platformAdminMocks.fetch.mockReset().mockResolvedValue(false)
   window.localStorage.clear()
 })
@@ -366,15 +413,161 @@ describe('Phase 3 firm workspace and invitations', () => {
     expect(screen.queryByRole('heading', { level: 1, name: 'Overview' })).not.toBeInTheDocument()
   })
 
-  it('renders firm settings for an active firm without redirecting to Overview', async () => {
+  it('renders the full Settings layout for an active firm without redirecting', async () => {
     currentUser = VERIFIED
+    workspaceMocks.fetchAudit.mockResolvedValue([
+      {
+        id: 'evt-1',
+        actorUid: VERIFIED.uid,
+        actorLabel: 'Firm Owner',
+        action: 'firm.created',
+        resourceType: 'firm',
+        resourceId: FIRM.id,
+        result: 'success',
+        createdAt: '2026-12-20T00:00:00.000Z',
+      },
+    ])
     const { router } = renderApp('/app/settings')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/app/settings')
-    expect(await screen.findByText('Firm details')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Firm profile' }),
+    ).toBeInTheDocument()
     expect(screen.getByLabelText(/^Firm name/)).toHaveValue('Northwind Demo Advisory')
-    expect(screen.getByRole('button', { name: 'Save firm settings' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save firm profile' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Contact details' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Business email/)).toHaveValue('hello@northwind.test')
+    expect(screen.getByRole('heading', { level: 2, name: 'Account details' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Security' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: /Team & access/ })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Recent administrative activity' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('Firm workspace created')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Danger zone' })).toBeInTheDocument()
+    expect(screen.getByText('0', { selector: 'dd' })).toBeInTheDocument()
+    const sectionsNav = screen.getByRole('navigation', { name: 'Settings sections' })
+    expect(within(sectionsNav).getByRole('link', { name: 'Contact details' })).toHaveAttribute(
+      'href',
+      '#contact-details',
+    )
+    expect(within(sectionsNav).getByRole('link', { name: 'Recent activity' })).toHaveAttribute(
+      'href',
+      '#recent-activity',
+    )
     expect(screen.queryByRole('heading', { level: 1, name: 'Overview' })).not.toBeInTheDocument()
+  })
+
+  it('saves firm contact details through the server settings callable', async () => {
+    const user = userEvent.setup()
+    currentUser = VERIFIED
+    renderApp('/app/settings')
+    await screen.findByRole('heading', { level: 2, name: 'Contact details' })
+
+    const city = screen.getByLabelText(/^City/)
+    await user.clear(city)
+    await user.type(city, 'Boston')
+    const email = screen.getByLabelText(/^Business email/)
+    await user.clear(email)
+    await user.type(email, 'office@northwind.test')
+    await user.click(screen.getByRole('button', { name: 'Save contact details' }))
+
+    expect(await screen.findByText('Contact details saved.')).toBeInTheDocument()
+    expect(workspaceMocks.updateSettings).toHaveBeenCalledWith({
+      firmId: FIRM.id,
+      contact: { ...CONTACT, email: 'office@northwind.test', city: 'Boston' },
+    })
+  })
+
+  it('shows owner activity and hides admin activity/read-only controls for staff', async () => {
+    currentUser = {
+      ...VERIFIED,
+      uid: 'staff-1',
+      email: 'staff@firmflow.test',
+      displayName: 'Staff Member',
+    }
+    workspaceMocks.fetch.mockResolvedValue({
+      profile: {
+        ...PROFILE,
+        uid: 'staff-1',
+        email: 'staff@firmflow.test',
+        displayName: 'Staff Member',
+      },
+      firms: [{ ...FIRM, role: 'staff' }],
+    })
+    workspaceMocks.fetchTeam.mockResolvedValue({
+      callerRole: 'staff',
+      members: [
+        {
+          uid: 'staff-1',
+          email: 'staff@firmflow.test',
+          displayName: 'Staff Member',
+          role: 'staff',
+          status: 'active',
+          joinedAt: '2026-12-20T00:00:00.000Z',
+          createdAt: '2026-12-20T00:00:00.000Z',
+          updatedAt: null,
+        },
+      ],
+      invitations: [],
+    })
+    renderApp('/app/settings')
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Firm profile' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/You have read-only access to firm settings/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save firm profile' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save contact details' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Recent administrative activity' }),
+    ).not.toBeInTheDocument()
+    expect(workspaceMocks.fetchAudit).not.toHaveBeenCalled()
+  })
+
+  it('lets a non-owner leave the firm from the danger zone', async () => {
+    const user = userEvent.setup()
+    currentUser = {
+      ...VERIFIED,
+      uid: 'staff-1',
+      email: 'staff@firmflow.test',
+      displayName: 'Staff Member',
+    }
+    workspaceMocks.fetch.mockResolvedValue({
+      profile: {
+        ...PROFILE,
+        uid: 'staff-1',
+        email: 'staff@firmflow.test',
+        displayName: 'Staff Member',
+      },
+      firms: [{ ...FIRM, role: 'staff' }],
+    })
+    workspaceMocks.fetchTeam.mockResolvedValue({
+      callerRole: 'staff',
+      members: [
+        {
+          uid: 'staff-1',
+          email: 'staff@firmflow.test',
+          displayName: 'Staff Member',
+          role: 'staff',
+          status: 'active',
+          joinedAt: '2026-12-20T00:00:00.000Z',
+          createdAt: '2026-12-20T00:00:00.000Z',
+          updatedAt: null,
+        },
+      ],
+      invitations: [],
+    })
+    renderApp('/app/settings')
+    await screen.findByRole('heading', { level: 2, name: 'Danger zone' })
+
+    await user.click(screen.getByRole('button', { name: 'Leave firm' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Leave firm' }))
+
+    await waitFor(() => {
+      expect(workspaceMocks.leave).toHaveBeenCalledWith(FIRM.id)
+    })
   })
 })

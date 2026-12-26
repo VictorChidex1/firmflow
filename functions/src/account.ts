@@ -1,3 +1,4 @@
+import { getAuth } from 'firebase-admin/auth'
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall } from 'firebase-functions/v2/https'
 
@@ -9,6 +10,7 @@ import {
   getDb,
   normalizeEmail,
   parseInput,
+  readFirmContact,
   requireAuth,
   timestampToIso,
 } from './tenancy'
@@ -123,11 +125,22 @@ export const listMyFirms = onCall(CALLABLE_OPTIONS, async (request) => {
         displayName: asString(data.displayName),
         slug: asString(data.slug),
         timezone: asString(data.timezone, 'UTC'),
+        locale: asString(data.locale, 'en-US'),
+        contact: readFirmContact(data.contact),
         status: asString(data.status, 'active'),
         role: membership?.role ?? 'staff',
+        createdAt: timestampToIso(data.createdAt),
       }
     })
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
 
   return { profile, firms }
+})
+
+/** Revokes all refresh tokens for the signed-in account (sign out of all sessions). */
+export const revokeMySessions = onCall(CALLABLE_OPTIONS, async (request) => {
+  const caller = requireAuth(request)
+  getDb()
+  await getAuth().revokeRefreshTokens(caller.uid)
+  return { revoked: true }
 })

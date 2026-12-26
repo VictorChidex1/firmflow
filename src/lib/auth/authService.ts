@@ -125,3 +125,15 @@ export async function signOutCurrentUser(): Promise<void> {
   ])
   await signOut(getFirebase().auth)
 }
+
+export async function updateCurrentUserDisplayName(displayName: string): Promise<void> {
+  const [{ getFirebase }, { updateProfile }] = await Promise.all([
+    import('@/lib/firebase/client'),
+    import('firebase/auth'),
+  ])
+  const user = getFirebase().auth.currentUser
+  if (!user) {
+    throw Object.assign(new Error('Not signed in'), { code: 'auth/no-current-user' })
+  }
+  await updateProfile(user, { displayName })
+}

@@ -153,10 +153,14 @@ email verification, and creates a minimal `users/{uid}` profile through the call
 Unverified users are sent to `/verify-email`; verified users sign in at `/login` and land on `/app`
 (setup screen if they have no firm yet, otherwise Overview). Users create a firm (becoming owner),
 invite members via one-time copyable links (`/accept-invite?token=…`, 7-day expiry, no email sent),
-switch between firms from the top bar, and manage members/roles/settings on the Team and Settings
-pages. All `/app/*` routes require verified authentication; `/app/enquiries` remains platform-admin
-only (admins see the full Contact enquiries inbox on Overview and on `/app` even before they create
-a firm).
+switch between firms from the top bar, and manage members/roles on the Team page. Settings provides
+role-aware Firm profile (name, timezone, regional format), Contact details (business email, phone,
+website, address), Account & security (display name, email verification, password reset, sign out
+all sessions), Team & access summary, owner/admin Recent administrative activity, and Danger zone
+(non-owner leave firm; owner transfer link). The desktop workspace sidebar stays sticky to the
+viewport while content scrolls. All `/app/*` routes require verified authentication;
+`/app/enquiries` remains platform-admin only (admins see the full Contact enquiries inbox on
+Overview and on `/app` even before they create a firm).
 
 Run the isolated emulator tenancy suite (no dependency on a running emulator; never touches your
 emulator data):

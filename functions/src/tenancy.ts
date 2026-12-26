@@ -118,6 +118,37 @@ export function asString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback
 }
 
+export const EMPTY_FIRM_CONTACT = {
+  email: '',
+  phone: '',
+  website: '',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  region: '',
+  postalCode: '',
+  country: '',
+} as const
+
+export function readFirmContact(raw: unknown): Record<keyof typeof EMPTY_FIRM_CONTACT, string> {
+  const source = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+  return {
+    email: asString(source.email),
+    phone: asString(source.phone),
+    website: asString(source.website),
+    addressLine1: asString(source.addressLine1),
+    addressLine2: asString(source.addressLine2),
+    city: asString(source.city),
+    region: asString(source.region),
+    postalCode: asString(source.postalCode),
+    country: asString(source.country),
+  }
+}
+
+export function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+}
+
 export function dataOf(snapshot: DocumentSnapshot): Record<string, unknown> {
   return (snapshot.data() ?? {}) as Record<string, unknown>
 }

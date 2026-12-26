@@ -32,6 +32,7 @@ vi.mock('@/lib/auth/authService', () => ({
   reloadCurrentUser: authMocks.reload,
   resendVerificationEmail: authMocks.resend,
   sendPasswordResetEmail: authMocks.reset,
+  updateCurrentUserDisplayName: vi.fn(),
 }))
 
 const enquiryMocks = vi.hoisted(() => ({ list: vi.fn() }))

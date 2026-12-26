@@ -68,7 +68,7 @@ function AppShellFrame() {
         Skip to main content
       </a>
 
-      <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex lg:flex-col">
+      <aside className="hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-svh lg:w-64 lg:shrink-0 lg:self-start lg:flex-col">
         <SidebarNav />
       </aside>
 

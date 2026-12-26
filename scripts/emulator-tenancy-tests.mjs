@@ -219,6 +219,13 @@ async function main() {
       ownerAMember.get('status') === 'active' &&
       createdAudit.size === 1,
   )
+  check(
+    'new firm defaults to en-US locale and empty contact details',
+    firmADoc.get('locale') === 'en-US' &&
+      typeof firmADoc.get('contact') === 'object' &&
+      firmADoc.get('contact').email === '' &&
+      firmADoc.get('contact').country === '',
+  )
 
   const listA = resultOf(await call('listMyFirms', {}, ownerA.token))
   const listB = resultOf(await call('listMyFirms', {}, ownerB.token))
@@ -448,13 +455,46 @@ async function main() {
 
   const adminSettings = await call(
     'updateFirmSettings',
-    { firmId: firmA.id, displayName: 'Northwind Phase3 Updated', timezone: 'America/New_York' },
+    {
+      firmId: firmA.id,
+      displayName: 'Northwind Phase3 Updated',
+      timezone: 'America/New_York',
+      locale: 'en-GB',
+      contact: {
+        email: 'office@northwind.invalid',
+        phone: '+1 555 010 1000',
+        website: 'https://northwind.invalid',
+        addressLine1: '1 Market Street',
+        addressLine2: 'Suite 200',
+        city: 'New York',
+        region: 'NY',
+        postalCode: '10001',
+        country: 'United States',
+      },
+    },
     adminA.token,
   )
   check(
-    'admin can update firm settings',
-    adminSettings.status === 200,
+    'admin can update firm profile, locale, and contact details',
+    adminSettings.status === 200 &&
+      resultOf(adminSettings)?.firm?.locale === 'en-GB' &&
+      resultOf(adminSettings)?.firm?.contact?.email === 'office@northwind.invalid',
     JSON.stringify(adminSettings.body),
+  )
+  const listedAfterSettings = resultOf(await call('listMyFirms', {}, ownerA.token))
+  check(
+    'listMyFirms returns persisted locale and contact details',
+    listedAfterSettings?.firms?.[0]?.locale === 'en-GB' &&
+      listedAfterSettings?.firms?.[0]?.contact?.city === 'New York',
+  )
+  const invalidContact = await call(
+    'updateFirmSettings',
+    { firmId: firmA.id, contact: { email: 'not-an-email' } },
+    adminA.token,
+  )
+  check(
+    'invalid contact email is rejected server-side',
+    invalidContact.status === 400 && errorStatus(invalidContact) === 'INVALID_ARGUMENT',
   )
 
   const adminManageAdmin = await call(
@@ -527,6 +567,23 @@ async function main() {
       members: teamList?.members?.length,
       invitations: teamList?.invitations?.length,
     }),
+  )
+
+  const auditOwner = await call('listFirmAuditEvents', { firmId: firmA.id, limit: 5 }, ownerA.token)
+  const auditStaff = await call('listFirmAuditEvents', { firmId: firmA.id }, staffA.token)
+  const auditOutsider = await call('listFirmAuditEvents', { firmId: firmA.id }, outsider.token)
+  check(
+    'owner can read bounded recent audit activity with actor labels',
+    auditOwner.status === 200 &&
+      Array.isArray(resultOf(auditOwner)?.events) &&
+      resultOf(auditOwner).events.length > 0 &&
+      resultOf(auditOwner).events.every(
+        (event) => typeof event.actorLabel === 'string' && event.actorLabel.length > 0,
+      ),
+  )
+  check(
+    'staff and outsiders cannot read firm audit activity',
+    auditStaff.status >= 400 && auditOutsider.status >= 400,
   )
 
   // 7. Suspend / reactivate / remove revoke access immediately.
@@ -679,6 +736,38 @@ async function main() {
       errorStatus(previousOwnerTransfer) === 'PERMISSION_DENIED',
   )
 
+  const ownerLeaveAttempt = await call('leaveFirm', { firmId: firmA.id }, adminA.token)
+  check(
+    'owner cannot leave the firm without transferring ownership',
+    ownerLeaveAttempt.status >= 400 && errorStatus(ownerLeaveAttempt) === 'FAILED_PRECONDITION',
+  )
+  const staffLeave = await call('leaveFirm', { firmId: firmA.id }, staffA.token)
+  const leftMember = await db
+    .collection('firms')
+    .doc(firmA.id)
+    .collection('members')
+    .doc(staffA.uid)
+    .get()
+  const leftRules = await rulesRequest('GET', `firms/${firmA.id}`, staffA.token)
+  const leftList = resultOf(await call('listMyFirms', {}, staffA.token))
+  check(
+    'non-owner can leave the firm and loses access immediately',
+    staffLeave.status === 200 &&
+      leftMember.get('status') === 'removed' &&
+      leftRules >= 400 &&
+      leftList?.firms?.length === 0,
+    `rule=${leftRules} firms=${leftList?.firms?.length}`,
+  )
+
+  const unauthRevoke = await call('revokeMySessions', {}, null)
+  const revokeSessions = await call('revokeMySessions', {}, outsider.token)
+  check(
+    'revokeMySessions requires auth and revokes the caller sessions',
+    unauthRevoke.status === 401 &&
+      revokeSessions.status === 200 &&
+      resultOf(revokeSessions)?.revoked === true,
+  )
+
   // 10. Audit trail for membership/role/invite/settings changes.
   const auditActions = (
     await db.collection('firms').doc(firmA.id).collection('auditEvents').get()
@@ -694,6 +783,7 @@ async function main() {
     'member.reactivated',
     'member.removed',
     'ownership.transferred',
+    'member.left',
   ]
   check(
     'audit events recorded for privileged firm/member actions',

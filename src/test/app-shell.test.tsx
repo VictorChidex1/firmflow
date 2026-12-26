@@ -25,6 +25,7 @@ vi.mock('@/lib/auth/authService', () => ({
   reloadCurrentUser: authMocks.reload,
   resendVerificationEmail: authMocks.resend,
   sendPasswordResetEmail: authMocks.reset,
+  updateCurrentUserDisplayName: vi.fn(),
 }))
 
 const workspaceMocks = vi.hoisted(() => ({ fetch: vi.fn() }))
@@ -156,6 +157,17 @@ describe('Firm Workspace shell and routing (/app)', () => {
     expect(screen.getByRole('button', { name: 'Active firm context' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /no firm selected/i })).not.toBeInTheDocument()
+  })
+
+  it('keeps the desktop sidebar sticky to the viewport while content scrolls', async () => {
+    renderApp('/app')
+    await screen.findByRole('heading', { level: 1, name: 'Overview' })
+
+    const aside = document.querySelector('aside')
+    expect(aside).toHaveClass('lg:sticky', 'lg:top-0', 'lg:h-svh', 'lg:self-start')
+    expect(
+      within(aside as HTMLElement).getByRole('navigation', { name: 'Primary navigation' }),
+    ).toBeInTheDocument()
   })
 
   it('leads the overview with attention items and shows no invented metrics', async () => {
