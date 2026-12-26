@@ -49,7 +49,30 @@ export function subscribeToAuthChanges(onChange: (user: AuthUser | null) => void
       ])
       if (!active) return
       unsubscribe = onAuthStateChanged(getFirebase().auth, (user) => {
-        if (active) onChange(user ? toAuthUser(user) : null)
+        if (!active) return
+        if (!user) {
+          onChange(null)
+          return
+        }
+        if (!user.emailVerified) {
+          onChange(toAuthUser(user))
+          return
+        }
+        // After verifying an email outside the app, Firebase can report
+        // emailVerified=true while the cached ID token still carries
+        // email_verified=false. Privileged callables check the token claim, so
+        // refresh it before exposing a verified session to the app.
+        void user
+          .getIdTokenResult()
+          .then(async (result) => {
+            if (result.claims.email_verified !== true) {
+              await user.getIdToken(true)
+            }
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            if (active) onChange(toAuthUser(user))
+          })
       })
     } catch (error) {
       console.error('[firmflow] Auth subscription failed.', error)
@@ -88,13 +111,17 @@ export async function signUpWithEmailPassword(
 }
 
 export async function reloadCurrentUser(): Promise<AuthUser | null> {
-  const [{ getFirebase }, { reload }] = await Promise.all([
+  const [{ getFirebase }, { getIdToken, reload }] = await Promise.all([
     import('@/lib/firebase/client'),
     import('firebase/auth'),
   ])
   const user = getFirebase().auth.currentUser
   if (!user) return null
   await reload(user)
+  if (user.emailVerified) {
+    // Force-refresh the ID token so email_verified is current for callables.
+    await getIdToken(user, true)
+  }
   return toAuthUser(user)
 }
 
