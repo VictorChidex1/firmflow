@@ -137,6 +137,7 @@ function leadClient(
     closedReason: typeof data.closedReason === 'string' ? data.closedReason : null,
     closedAt: timestampToIso(data.closedAt),
     convertedClientId: typeof data.convertedClientId === 'string' ? data.convertedClientId : null,
+    onboardingId: typeof data.onboardingId === 'string' ? data.onboardingId : null,
     createdBy: asString(data.createdBy),
     updatedBy: asString(data.updatedBy),
     createdAt: timestampToIso(data.createdAt),

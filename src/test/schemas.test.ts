@@ -40,6 +40,7 @@ describe('shared domain contracts', () => {
       'not_started',
       'in_progress',
       'blocked',
+      'paused',
       'completed',
       'cancelled',
     ])

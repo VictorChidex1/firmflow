@@ -52,6 +52,7 @@ import {
   fromDateTimeLocalValue,
   toDateTimeLocalValue,
 } from './leadFormat'
+import { ConvertLeadDialog } from './ConvertLeadDialog'
 import { LeadFormDialog } from './LeadFormDialog'
 import {
   addLeadActivity,
@@ -278,6 +279,7 @@ export function LeadDetailPage() {
   const [activityError, setActivityError] = useState<string | null>(null)
   const [members, setMembers] = useState<TeamMember[]>([])
   const [editOpen, setEditOpen] = useState(false)
+  const [convertOpen, setConvertOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [statusBusy, setStatusBusy] = useState<LeadStatus | null>(null)
   const [closingStatus, setClosingStatus] = useState<LeadStatus | null>(null)
@@ -381,6 +383,8 @@ export function LeadDetailPage() {
 
   const canEditLead = canAssign || (activeRole === 'staff' && lead.assignedTo === user?.uid)
   const allowedTransitions = LEAD_STATUS_TRANSITIONS[lead.status]
+  const canConvert =
+    canAssign && !lead.convertedClientId && ['qualified', 'proposal', 'won'].includes(lead.status)
 
   async function performStatusChange(status: LeadStatus, reason: string) {
     if (!lead || statusBusy) return
@@ -481,10 +485,19 @@ export function LeadDetailPage() {
             : `Lead · ${sourceLabel(lead)}`
         }
         actions={
-          canEditLead ? (
-            <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-              Edit lead
-            </Button>
+          canEditLead || canConvert ? (
+            <>
+              {canConvert ? (
+                <Button size="sm" onClick={() => setConvertOpen(true)}>
+                  Convert to client
+                </Button>
+              ) : null}
+              {canEditLead ? (
+                <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+                  Edit lead
+                </Button>
+              ) : null}
+            </>
           ) : undefined
         }
       />
@@ -691,6 +704,40 @@ export function LeadDetailPage() {
                 <StatusBadge label={statusLabel(lead.status)} tone={STATUS_TONES[lead.status]} />
                 {!lead.isOpen ? <StatusBadge label="Closed" tone="neutral" /> : null}
               </div>
+              {lead.convertedClientId ? (
+                <div className="space-y-2 rounded-lg border border-state-success/25 bg-state-success-tint p-3 text-xs text-state-success">
+                  <p className="font-medium">Converted to a client</p>
+                  <p>
+                    <Link
+                      to={`/app/clients/${lead.convertedClientId}`}
+                      className="font-medium underline underline-offset-4 hover:no-underline"
+                    >
+                      Open client record
+                    </Link>
+                    {lead.onboardingId ? (
+                      <>
+                        {' · '}
+                        <Link
+                          to={`/app/clients/${lead.convertedClientId}`}
+                          className="font-medium underline underline-offset-4 hover:no-underline"
+                        >
+                          Open onboarding
+                        </Link>
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+              ) : canConvert ? (
+                <div className="space-y-2 rounded-lg border border-border bg-surface-canvas p-3">
+                  <p className="text-xs text-text-secondary">
+                    This lead is eligible for conversion. Conversion creates one client and
+                    snapshots the selected onboarding template.
+                  </p>
+                  <Button type="button" size="sm" onClick={() => setConvertOpen(true)}>
+                    Convert to client
+                  </Button>
+                </div>
+              ) : null}
               {!lead.isOpen ? (
                 <div className="space-y-1 text-xs text-text-secondary">
                   {lead.closedReason ? (
@@ -781,6 +828,21 @@ export function LeadDetailPage() {
           </Card>
         </div>
       </div>
+
+      {convertOpen ? (
+        <ConvertLeadDialog
+          open={convertOpen}
+          lead={lead}
+          firmId={firmId}
+          timeZone={timeZone}
+          members={members}
+          onOpenChange={setConvertOpen}
+          onConverted={(result) => {
+            setConvertOpen(false)
+            navigate(`/app/clients/${result.clientId}`)
+          }}
+        />
+      ) : null}
 
       {editOpen ? (
         <LeadFormDialog

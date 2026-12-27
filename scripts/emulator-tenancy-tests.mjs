@@ -1374,6 +1374,988 @@ async function main() {
     leadDuplicateId !== lead1.id,
   )
 
+  // ---------------------------------------------------------------------------
+  // Phase 5 — Client conversion and onboarding
+  // ---------------------------------------------------------------------------
+  const templatePayload = {
+    firmId: leadFirmId,
+    name: 'Client Onboarding Checklist',
+    description: 'Standard new-client onboarding.',
+    steps: [
+      {
+        title: 'Collect signed engagement letter',
+        description: 'Signed copy stored in firm records.',
+        isRequired: true,
+      },
+      { title: 'Confirm billing contact and method', description: '', isRequired: true },
+      { title: 'Schedule kickoff call', description: 'Optional welcome call.', isRequired: false },
+    ],
+  }
+  const templateDeniedManager = await call(
+    'createOnboardingTemplate',
+    templatePayload,
+    leadManager.token,
+  )
+  const templateDeniedStaff = await call(
+    'createOnboardingTemplate',
+    templatePayload,
+    leadStaff.token,
+  )
+  const templateCreate = await call('createOnboardingTemplate', templatePayload, leadOwner.token)
+  const templateId = resultOf(templateCreate)?.template?.id
+  check(
+    'only owners/admins can create onboarding templates',
+    templateDeniedManager.status >= 400 &&
+      templateDeniedStaff.status >= 400 &&
+      templateCreate.status === 200 &&
+      resultOf(templateCreate)?.template?.steps?.length === 3 &&
+      resultOf(templateCreate)?.template?.status === 'active',
+    JSON.stringify({
+      manager: templateDeniedManager.status,
+      staff: templateDeniedStaff.status,
+      owner: templateCreate.status,
+    }),
+  )
+  const templateNoRequired = await call(
+    'createOnboardingTemplate',
+    {
+      firmId: leadFirmId,
+      name: 'Invalid Template',
+      description: '',
+      steps: [{ title: 'Only optional step', description: '', isRequired: false }],
+    },
+    leadOwner.token,
+  )
+  const templateTooMany = await call(
+    'createOnboardingTemplate',
+    {
+      firmId: leadFirmId,
+      name: 'Too Many Steps',
+      description: '',
+      steps: Array.from({ length: 21 }, (_, i) => ({
+        title: `Step ${i + 1}`,
+        description: '',
+        isRequired: true,
+      })),
+    },
+    leadOwner.token,
+  )
+  check(
+    'template validation requires at least one required step and caps at 20 steps',
+    templateNoRequired.status === 400 && templateTooMany.status === 400,
+  )
+  const templateListStaff = await call(
+    'listOnboardingTemplates',
+    { firmId: leadFirmId },
+    leadStaff.token,
+  )
+  const templateListOutsider = await call(
+    'listOnboardingTemplates',
+    { firmId: leadFirmId },
+    leadOutsider.token,
+  )
+  check(
+    'active members can list templates; non-members cannot',
+    templateListStaff.status === 200 &&
+      resultOf(templateListStaff)?.templates?.some((t) => t.id === templateId) &&
+      templateListOutsider.status >= 400,
+  )
+
+  const archivedTemplate = resultOf(
+    await call(
+      'createOnboardingTemplate',
+      { ...templatePayload, name: 'Archived Checklist' },
+      leadOwner.token,
+    ),
+  )?.template
+  const archiveResult = await call(
+    'updateOnboardingTemplate',
+    { firmId: leadFirmId, templateId: archivedTemplate.id, status: 'archived' },
+    leadAdmin.token,
+  )
+  check(
+    'admin can archive a template',
+    archiveResult.status === 200 && resultOf(archiveResult)?.template?.status === 'archived',
+  )
+
+  const convertBase = {
+    firmId: leadFirmId,
+    leadId: lead1.id,
+    templateId,
+    idempotencyKey: 'phase5-lead1-conversion-key-0001',
+    client: {
+      displayName: 'Northwind Demo LLC',
+      clientType: 'business',
+      primaryContactName: 'Avery Synthetic',
+      email: 'avery@example.com',
+      phone: '+1 555 010 1000',
+      relationshipOwnerUid: leadManager.uid,
+      serviceCategories: ['Bookkeeping'],
+      startDate: null,
+      internalNotes: 'Converted from qualified lead.',
+      targetCompletionAt: null,
+    },
+  }
+  const convertDeniedStaff = await call('convertLeadToClient', convertBase, leadStaff.token)
+  const convertDeniedOtherFirm = await call(
+    'convertLeadToClient',
+    { ...convertBase, firmId: otherLeadFirmId },
+    otherLeadOwner.token,
+  )
+  check(
+    'conversion is denied to staff/non-members and scoped to the caller firm',
+    convertDeniedStaff.status >= 400 && convertDeniedOtherFirm.status >= 400,
+  )
+  const archivedTemplateConvert = await call(
+    'convertLeadToClient',
+    {
+      ...convertBase,
+      templateId: archivedTemplate.id,
+      idempotencyKey: 'phase5-archived-template-key-0001',
+    },
+    leadManager.token,
+  )
+  check(
+    'archived templates cannot be used for new conversions',
+    archivedTemplateConvert.status >= 400,
+  )
+
+  const convertResult = await call('convertLeadToClient', convertBase, leadManager.token)
+  const converted = resultOf(convertResult)
+  const clientId1 = converted?.clientId
+  const onboardingId1 = converted?.onboardingId
+  check(
+    'qualified lead converts atomically to one client and onboarding',
+    convertResult.status === 200 &&
+      Boolean(clientId1) &&
+      Boolean(onboardingId1) &&
+      converted?.replayed === false &&
+      converted?.client?.status === 'onboarding',
+    JSON.stringify({ status: convertResult.status, clientId1, onboardingId1 }),
+  )
+  const replayResult = await call('convertLeadToClient', convertBase, leadManager.token)
+  const replay = resultOf(replayResult)
+  const clientDocsForLead1 = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('clients')
+    .where('sourceLeadId', '==', lead1.id)
+    .get()
+  const onboardingDocsForLead1 = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('onboardings')
+    .where('clientId', '==', clientId1)
+    .get()
+  const stepDocsForLead1 = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('onboardingSteps')
+    .where('onboardingId', '==', onboardingId1)
+    .get()
+  const convertedLeadSnap = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('leads')
+    .doc(lead1.id)
+    .get()
+  check(
+    'same idempotency key replays the original conversion without duplicates',
+    replayResult.status === 200 &&
+      replay?.replayed === true &&
+      replay?.clientId === clientId1 &&
+      replay?.onboardingId === onboardingId1 &&
+      clientDocsForLead1.size === 1 &&
+      onboardingDocsForLead1.size === 1 &&
+      stepDocsForLead1.size === 3 &&
+      convertedLeadSnap.get('convertedClientId') === clientId1 &&
+      convertedLeadSnap.get('status') === 'won',
+    JSON.stringify({
+      replayReplayed: replay?.replayed,
+      clients: clientDocsForLead1.size,
+      steps: stepDocsForLead1.size,
+    }),
+  )
+  const convertSecondKey = await call(
+    'convertLeadToClient',
+    { ...convertBase, idempotencyKey: 'phase5-lead1-conversion-key-0002' },
+    leadManager.token,
+  )
+  check(
+    'already-converted lead cannot create a second client with a new key',
+    convertSecondKey.status >= 400,
+  )
+  const keyConflict = await call(
+    'convertLeadToClient',
+    { ...convertBase, leadId: leadDuplicateId, idempotencyKey: convertBase.idempotencyKey },
+    leadManager.token,
+  )
+  check('idempotency key reuse for a different lead is rejected', keyConflict.status >= 400)
+
+  const lead1ActivityAfterConvert = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('leads')
+    .doc(lead1.id)
+    .collection('activity')
+    .get()
+  const clientActivityAfterConvert = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('clients')
+    .doc(clientId1)
+    .collection('activity')
+    .get()
+  check(
+    'conversion preserves lead history and writes client/lead activity',
+    lead1ActivityAfterConvert.docs.some((doc) => doc.get('type') === 'lead_converted') &&
+      clientActivityAfterConvert.docs.some((doc) => doc.get('type') === 'client_created') &&
+      clientActivityAfterConvert.docs.some((doc) => doc.get('type') === 'onboarding_created') &&
+      lead1ActivityAfterConvert.docs.some((doc) => doc.get('type') === 'lead_created'),
+  )
+
+  // Concurrent conversion: same key on a new lead produces one client.
+  const concurrencyLead = resultOf(
+    await call(
+      'createLead',
+      {
+        firmId: leadFirmId,
+        displayName: 'Concurrent Lead',
+        companyName: 'Parallel Demo',
+        email: 'parallel@example.invalid',
+        source: 'website',
+      },
+      leadManager.token,
+    ),
+  )?.lead
+  for (const status of ['contacted', 'qualified']) {
+    await call(
+      'changeLeadStatus',
+      { firmId: leadFirmId, leadId: concurrencyLead.id, status },
+      leadManager.token,
+    )
+  }
+  const concurrencyKey = 'phase5-concurrent-same-key-0001'
+  const concurrencyCalls = await Promise.all(
+    Array.from({ length: 4 }, () =>
+      call(
+        'convertLeadToClient',
+        {
+          ...convertBase,
+          leadId: concurrencyLead.id,
+          idempotencyKey: concurrencyKey,
+          client: {
+            ...convertBase.client,
+            displayName: 'Parallel Demo',
+            primaryContactName: 'Concurrent Lead',
+            email: 'parallel@example.invalid',
+          },
+        },
+        leadManager.token,
+      ),
+    ),
+  )
+  const parallelClients = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('clients')
+    .where('sourceLeadId', '==', concurrencyLead.id)
+    .get()
+  const parallelOnboardings = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('onboardings')
+    .where('clientId', '==', parallelClients.docs[0]?.id ?? 'none')
+    .get()
+  check(
+    'concurrent conversions with the same key produce exactly one client and onboarding',
+    concurrencyCalls.every((r) => r.status === 200) &&
+      new Set(concurrencyCalls.map((r) => resultOf(r)?.clientId)).size === 1 &&
+      parallelClients.size === 1 &&
+      parallelOnboardings.size === 1,
+    JSON.stringify({
+      statuses: concurrencyCalls.map((r) => r.status),
+      clients: parallelClients.size,
+    }),
+  )
+  const concurrencyClientId = resultOf(concurrencyCalls[0])?.clientId
+  const concurrencyOnboardingId = resultOf(concurrencyCalls[0])?.onboardingId
+
+  // Different keys racing for one lead: exactly one succeeds, one client exists.
+  const raceLead = resultOf(
+    await call(
+      'createLead',
+      {
+        firmId: leadFirmId,
+        displayName: 'Race Lead',
+        companyName: 'Race Demo',
+        email: 'race@example.invalid',
+        source: 'event',
+      },
+      leadManager.token,
+    ),
+  )?.lead
+  for (const status of ['contacted', 'qualified']) {
+    await call(
+      'changeLeadStatus',
+      { firmId: leadFirmId, leadId: raceLead.id, status },
+      leadManager.token,
+    )
+  }
+  const raceCalls = await Promise.all(
+    ['phase5-race-key-alpha-0001', 'phase5-race-key-bravo-0002'].map((key) =>
+      call(
+        'convertLeadToClient',
+        {
+          ...convertBase,
+          leadId: raceLead.id,
+          idempotencyKey: key,
+          client: {
+            ...convertBase.client,
+            displayName: 'Race Demo',
+            primaryContactName: 'Race Lead',
+            email: 'race@example.invalid',
+          },
+        },
+        leadManager.token,
+      ),
+    ),
+  )
+  const raceClients = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('clients')
+    .where('sourceLeadId', '==', raceLead.id)
+    .get()
+  check(
+    'concurrent conversions with different keys create no duplicate client',
+    raceCalls.filter((r) => r.status === 200).length === 1 &&
+      raceCalls.filter((r) => r.status >= 400).length === 1 &&
+      raceClients.size === 1,
+    JSON.stringify({ statuses: raceCalls.map((r) => r.status), clients: raceClients.size }),
+  )
+
+  // Client list/detail, filters, cursor pagination and role access.
+  const clientCustomer = converted?.client
+  const clientList = resultOf(
+    await call('listClients', { firmId: leadFirmId, limit: 1 }, leadStaff.token),
+  )
+  const clientListPage2 = resultOf(
+    await call(
+      'listClients',
+      { firmId: leadFirmId, limit: 1, cursor: clientList?.nextCursor },
+      leadStaff.token,
+    ),
+  )
+  const clientSearch = resultOf(
+    await call('listClients', { firmId: leadFirmId, search: 'northwind' }, leadOwner.token),
+  )
+  const clientStatusFilter = resultOf(
+    await call('listClients', { firmId: leadFirmId, status: 'onboarding' }, leadOwner.token),
+  )
+  const clientListOther = await call('listClients', { firmId: leadFirmId }, otherLeadOwner.token)
+  check(
+    'client list is member-readable, searchable, filterable, bounded with cursors, and firm-scoped',
+    clientList?.items?.length === 1 &&
+      clientList?.nextCursor &&
+      clientListPage2?.items?.length === 1 &&
+      clientListPage2.items[0].id !== clientList.items[0].id &&
+      clientSearch?.items?.some((c) => c.id === clientId1) &&
+      clientStatusFilter?.items?.every((c) => c.status === 'onboarding') &&
+      clientStatusFilter.items.some((c) => c.id === clientId1) &&
+      clientListOther.status >= 400,
+    JSON.stringify({
+      first: clientList?.items?.length,
+      next: Boolean(clientList?.nextCursor),
+      search: clientSearch?.items?.length,
+    }),
+  )
+  const overClientLimit = await call(
+    'listClients',
+    { firmId: leadFirmId, limit: 51 },
+    leadOwner.token,
+  )
+  check('client list rejects limit above 50', overClientLimit.status === 400)
+
+  const clientDetailResult = await call(
+    'getClient',
+    { firmId: leadFirmId, clientId: clientId1 },
+    leadStaff.token,
+  )
+  const clientDetail = resultOf(clientDetailResult)
+  const onboardingStep1 = clientDetail?.onboarding?.steps?.[0]
+  const onboardingStep2 = clientDetail?.onboarding?.steps?.[1]
+  const onboardingStep3 = clientDetail?.onboarding?.steps?.[2]
+  check(
+    'client detail returns linked onboarding steps, source lead, empty read-only tasks/follow-ups, and activity',
+    clientDetailResult.status === 200 &&
+      clientDetail?.client?.id === clientId1 &&
+      clientDetail?.client?.displayName === clientCustomer?.displayName &&
+      clientDetail?.onboarding?.status === 'not_started' &&
+      clientDetail?.onboarding?.steps?.length === 3 &&
+      onboardingStep1?.title === 'Collect signed engagement letter' &&
+      onboardingStep1?.isRequired === true &&
+      onboardingStep3?.isRequired === false &&
+      clientDetail?.sourceLead?.id === lead1.id &&
+      Array.isArray(clientDetail?.tasks) &&
+      clientDetail?.tasks?.length === 0 &&
+      Array.isArray(clientDetail?.followUps) &&
+      clientDetail?.followUps?.length === 0 &&
+      clientDetail?.activity?.items?.some((item) => item.type === 'client_created'),
+    JSON.stringify({
+      status: clientDetailResult.status,
+      onboardingStatus: clientDetail?.onboarding?.status,
+      steps: clientDetail?.onboarding?.steps?.length,
+    }),
+  )
+  const clientDetailOutsider = await call(
+    'getClient',
+    { firmId: leadFirmId, clientId: clientId1 },
+    leadOutsider.token,
+  )
+  const clientDetailOther = await call(
+    'getClient',
+    { firmId: leadFirmId, clientId: clientId1 },
+    otherLeadOwner.token,
+  )
+  check(
+    'client detail denies non-members and other firms',
+    clientDetailOutsider.status >= 400 && clientDetailOther.status >= 400,
+  )
+
+  // Client update permissions and validation.
+  const clientUpdateStaff = await call(
+    'updateClient',
+    { firmId: leadFirmId, clientId: clientId1, internalNotes: 'Staff should not edit' },
+    leadStaff.token,
+  )
+  const clientUpdateInvalid = await call(
+    'updateClient',
+    { firmId: leadFirmId, clientId: clientId1, email: '', phone: '' },
+    leadManager.token,
+  )
+  const clientUpdate = await call(
+    'updateClient',
+    {
+      firmId: leadFirmId,
+      clientId: clientId1,
+      primaryContactName: 'Avery Updated',
+      serviceCategories: ['Bookkeeping', 'Tax planning'],
+      internalNotes: 'Updated by manager.',
+    },
+    leadManager.token,
+  )
+  check(
+    'client updates require manager+ and preserve at least one contact method',
+    clientUpdateStaff.status >= 400 &&
+      clientUpdateInvalid.status === 400 &&
+      clientUpdate.status === 200 &&
+      resultOf(clientUpdate)?.client?.primaryContactName === 'Avery Updated' &&
+      resultOf(clientUpdate)?.client?.serviceCategories?.length === 2,
+  )
+
+  // Direct rules for clients, templates, onboardings, steps and client activity.
+  const clientReadRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/clients/${clientId1}`,
+    leadStaff.token,
+  )
+  const clientOtherRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/clients/${clientId1}`,
+    otherLeadOwner.token,
+  )
+  const clientWriteRule = await rulesRequest(
+    'PATCH',
+    `firms/${leadFirmId}/clients/${clientId1}?updateMask.fieldPaths=displayName`,
+    leadOwner.token,
+    { fields: { displayName: { stringValue: 'Forged' } } },
+  )
+  const clientActivityRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/clients/${clientId1}/activity/${clientActivityAfterConvert.docs[0].id}`,
+    leadStaff.token,
+  )
+  const templateReadRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/onboardingTemplates/${templateId}`,
+    leadStaff.token,
+  )
+  const templateOtherRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/onboardingTemplates/${templateId}`,
+    otherLeadOwner.token,
+  )
+  const templateWriteRule = await rulesRequest(
+    'PATCH',
+    `firms/${leadFirmId}/onboardingTemplates/${templateId}?updateMask.fieldPaths=name`,
+    leadOwner.token,
+    { fields: { name: { stringValue: 'Forged' } } },
+  )
+  const onboardingReadRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/onboardings/${onboardingId1}`,
+    leadStaff.token,
+  )
+  const onboardingOtherRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/onboardings/${onboardingId1}`,
+    otherLeadOwner.token,
+  )
+  const onboardingWriteRule = await rulesRequest(
+    'PATCH',
+    `firms/${leadFirmId}/onboardings/${onboardingId1}?updateMask.fieldPaths=status`,
+    leadOwner.token,
+    { fields: { status: { stringValue: 'completed' } } },
+  )
+  const stepReadRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/onboardingSteps/${onboardingStep1.id}`,
+    leadStaff.token,
+  )
+  const stepOtherRule = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/onboardingSteps/${onboardingStep1.id}`,
+    otherLeadOwner.token,
+  )
+  const stepWriteRule = await rulesRequest(
+    'PATCH',
+    `firms/${leadFirmId}/onboardingSteps/${onboardingStep1.id}?updateMask.fieldPaths=status`,
+    leadOwner.token,
+    { fields: { status: { stringValue: 'completed' } } },
+  )
+  check(
+    'rules allow active members to read clients/templates/onboardings/steps and deny cross-firm and all writes',
+    clientReadRule === 200 &&
+      clientActivityRule === 200 &&
+      templateReadRule === 200 &&
+      onboardingReadRule === 200 &&
+      stepReadRule === 200 &&
+      clientOtherRule >= 400 &&
+      templateOtherRule >= 400 &&
+      onboardingOtherRule >= 400 &&
+      stepOtherRule >= 400 &&
+      clientWriteRule >= 400 &&
+      templateWriteRule >= 400 &&
+      onboardingWriteRule >= 400 &&
+      stepWriteRule >= 400,
+    JSON.stringify({
+      clientReadRule,
+      templateReadRule,
+      onboardingReadRule,
+      stepReadRule,
+      clientWriteRule,
+      onboardingWriteRule,
+    }),
+  )
+
+  // Step assignment/due dates, staff restrictions, required gating, blockers and waivers.
+  const staffUpdateUnassigned = await call(
+    'updateOnboardingStep',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep1.id,
+      assignedTo: leadStaff.uid,
+    },
+    leadStaff.token,
+  )
+  const managerAssignStep1 = await call(
+    'updateOnboardingStep',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep1.id,
+      assignedTo: leadStaff.uid,
+      dueAt: iso(24 * 60 * 60 * 1000),
+    },
+    leadManager.token,
+  )
+  const managerAssignStep2 = await call(
+    'updateOnboardingStep',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep2.id,
+      assignedTo: leadManager.uid,
+    },
+    leadManager.token,
+  )
+  const managerAssignInvalid = await call(
+    'updateOnboardingStep',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep1.id,
+      assignedTo: 'not-a-member',
+    },
+    leadManager.token,
+  )
+  check(
+    'only managers can assign/schedule steps and assignees must be active members',
+    staffUpdateUnassigned.status >= 400 &&
+      managerAssignStep1.status === 200 &&
+      resultOf(managerAssignStep1)?.step?.assignedTo === leadStaff.uid &&
+      Boolean(resultOf(managerAssignStep1)?.step?.dueAt) &&
+      managerAssignStep2.status === 200 &&
+      managerAssignInvalid.status === 400,
+  )
+
+  const staffStepNotAssigned = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep2.id,
+      status: 'in_progress',
+    },
+    leadStaff.token,
+  )
+  const staffCompleteAssigned = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep1.id,
+      status: 'completed',
+    },
+    leadStaff.token,
+  )
+  check(
+    'assigned staff can complete their step but cannot update unassigned steps',
+    staffStepNotAssigned.status >= 400 &&
+      staffCompleteAssigned.status === 200 &&
+      resultOf(staffCompleteAssigned)?.onboarding?.status === 'in_progress' &&
+      resultOf(staffCompleteAssigned)?.onboarding?.completedRequiredCount === 1,
+  )
+  const staffWaiveAssigned = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep1.id,
+      status: 'waived',
+      reason: 'Not allowed for staff.',
+    },
+    leadStaff.token,
+  )
+  const blockWithoutReason = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep2.id,
+      status: 'blocked',
+      reason: '',
+    },
+    leadManager.token,
+  )
+  const blockStep2 = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep2.id,
+      status: 'blocked',
+      reason: 'Waiting on client billing details.',
+    },
+    leadManager.token,
+  )
+  check(
+    'waivers are manager-only and blocking requires a reason',
+    staffWaiveAssigned.status >= 400 &&
+      blockWithoutReason.status === 400 &&
+      blockStep2.status === 200 &&
+      resultOf(blockStep2)?.onboarding?.status === 'blocked',
+  )
+  const completeBlockedStep = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep2.id,
+      status: 'completed',
+    },
+    leadManager.token,
+  )
+  const completeOptionalStep = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep3.id,
+      status: 'completed',
+    },
+    leadManager.token,
+  )
+  const clientWhileBlocked = resultOf(
+    await call('getClient', { firmId: leadFirmId, clientId: clientId1 }, leadOwner.token),
+  )
+  check(
+    'required blocked step prevents completion and keeps client in onboarding',
+    completeBlockedStep.status >= 400 &&
+      completeOptionalStep.status === 200 &&
+      clientWhileBlocked?.onboarding?.status === 'blocked' &&
+      clientWhileBlocked?.client?.status === 'onboarding',
+  )
+  const waiveNoReason = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep2.id,
+      status: 'waived',
+      reason: '',
+    },
+    leadManager.token,
+  )
+  const waiveStep2 = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep2.id,
+      status: 'waived',
+      reason: 'Billing handled by firm owner.',
+    },
+    leadManager.token,
+  )
+  const clientAfterCompletion = resultOf(
+    await call('getClient', { firmId: leadFirmId, clientId: clientId1 }, leadOwner.token),
+  )
+  check(
+    'waiving a required step with reason completes onboarding and activates the client',
+    waiveNoReason.status === 400 &&
+      waiveStep2.status === 200 &&
+      resultOf(waiveStep2)?.onboarding?.status === 'completed' &&
+      resultOf(waiveStep2)?.onboarding?.completedRequiredCount === 2 &&
+      Boolean(resultOf(waiveStep2)?.onboarding?.completedAt) &&
+      clientAfterCompletion?.client?.status === 'active' &&
+      clientAfterCompletion?.activity?.items?.some(
+        (item) => item.type === 'onboarding_completed',
+      ) &&
+      clientAfterCompletion?.activity?.items?.some(
+        (item) =>
+          item.type === 'onboarding_waived' || item.type === 'onboarding_step_status_changed',
+      ),
+  )
+  const completedStepMutation = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: onboardingId1,
+      stepId: onboardingStep1.id,
+      status: 'in_progress',
+    },
+    leadManager.token,
+  )
+  const reopenCompletedOnboarding = await call(
+    'resumeOnboarding',
+    { firmId: leadFirmId, onboardingId: onboardingId1 },
+    leadManager.token,
+  )
+  check(
+    'completed onboardings are terminal for step and resume mutations',
+    completedStepMutation.status >= 400 && reopenCompletedOnboarding.status >= 400,
+  )
+
+  // Template snapshot isolation: editing/archiving the template does not mutate existing onboarding.
+  const templateEditResult = await call(
+    'updateOnboardingTemplate',
+    {
+      firmId: leadFirmId,
+      templateId,
+      name: 'Client Onboarding Checklist v2',
+      steps: [
+        ...templatePayload.steps,
+        { title: 'Added later step', description: '', isRequired: false },
+      ],
+    },
+    leadOwner.token,
+  )
+  const stepCountAfterTemplateEdit = await db
+    .collection('firms')
+    .doc(leadFirmId)
+    .collection('onboardingSteps')
+    .where('onboardingId', '==', onboardingId1)
+    .get()
+  check(
+    'owner can edit templates and existing onboardings keep their snapshotted steps',
+    templateEditResult.status === 200 &&
+      resultOf(templateEditResult)?.template?.steps?.length === 4 &&
+      stepCountAfterTemplateEdit.size === 3,
+  )
+
+  // Pause/resume/cancel on a second onboarding with reason requirements.
+  const concurrencyClientDetail = resultOf(
+    await call('getClient', { firmId: leadFirmId, clientId: concurrencyClientId }, leadOwner.token),
+  )
+  const concurrencyStepIds =
+    concurrencyClientDetail?.onboarding?.steps?.map((step) => step.id) ?? []
+  const pauseDeniedStaff = await call(
+    'pauseOnboarding',
+    { firmId: leadFirmId, onboardingId: concurrencyOnboardingId, reason: 'Staff cannot pause.' },
+    leadStaff.token,
+  )
+  const pauseNoReason = await call(
+    'pauseOnboarding',
+    { firmId: leadFirmId, onboardingId: concurrencyOnboardingId, reason: '' },
+    leadManager.token,
+  )
+  const pauseResult = await call(
+    'pauseOnboarding',
+    {
+      firmId: leadFirmId,
+      onboardingId: concurrencyOnboardingId,
+      reason: 'Waiting on signed engagement letter.',
+    },
+    leadManager.token,
+  )
+  const stepDuringPause = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: concurrencyOnboardingId,
+      stepId: concurrencyStepIds[0],
+      status: 'in_progress',
+    },
+    leadManager.token,
+  )
+  check(
+    'manager pause records reason, blocks step mutations, and requires manager+',
+    pauseDeniedStaff.status >= 400 &&
+      pauseNoReason.status === 400 &&
+      pauseResult.status === 200 &&
+      resultOf(pauseResult)?.onboarding?.status === 'paused' &&
+      resultOf(pauseResult)?.onboarding?.pauseReason === 'Waiting on signed engagement letter.' &&
+      stepDuringPause.status >= 400,
+  )
+  const resumeResult = await call(
+    'resumeOnboarding',
+    { firmId: leadFirmId, onboardingId: concurrencyOnboardingId, reason: 'Client replied.' },
+    leadManager.token,
+  )
+  check(
+    'resumed onboarding returns to computed step state',
+    resumeResult.status === 200 &&
+      resultOf(resumeResult)?.onboarding?.status === 'not_started' &&
+      resultOf(resumeResult)?.onboarding?.pauseReason === null,
+  )
+  const pauseStepInProgress = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: concurrencyOnboardingId,
+      stepId: concurrencyStepIds[2],
+      status: 'in_progress',
+    },
+    leadManager.token,
+  )
+  const pauseAgain = await call(
+    'pauseOnboarding',
+    {
+      firmId: leadFirmId,
+      onboardingId: concurrencyOnboardingId,
+      reason: 'Temporarily paused again.',
+    },
+    leadManager.token,
+  )
+  const resumeInProgress = await call(
+    'resumeOnboarding',
+    { firmId: leadFirmId, onboardingId: concurrencyOnboardingId },
+    leadManager.token,
+  )
+  check(
+    'resume recomputes in-progress status from existing steps',
+    pauseStepInProgress.status === 200 &&
+      pauseAgain.status === 200 &&
+      resumeInProgress.status === 200 &&
+      resultOf(resumeInProgress)?.onboarding?.status === 'in_progress',
+  )
+  const cancelNoReason = await call(
+    'cancelOnboarding',
+    { firmId: leadFirmId, onboardingId: concurrencyOnboardingId, reason: '' },
+    leadManager.token,
+  )
+  const cancelResult = await call(
+    'cancelOnboarding',
+    {
+      firmId: leadFirmId,
+      onboardingId: concurrencyOnboardingId,
+      reason: 'Client withdrew before onboarding.',
+    },
+    leadManager.token,
+  )
+  const stepAfterCancel = await call(
+    'setOnboardingStepStatus',
+    {
+      firmId: leadFirmId,
+      onboardingId: concurrencyOnboardingId,
+      stepId: concurrencyStepIds[2],
+      status: 'completed',
+    },
+    leadManager.token,
+  )
+  const resumeAfterCancel = await call(
+    'resumeOnboarding',
+    { firmId: leadFirmId, onboardingId: concurrencyOnboardingId },
+    leadManager.token,
+  )
+  check(
+    'cancel requires a reason and is terminal for step updates and resume',
+    cancelNoReason.status === 400 &&
+      cancelResult.status === 200 &&
+      resultOf(cancelResult)?.onboarding?.status === 'cancelled' &&
+      resultOf(cancelResult)?.onboarding?.cancelReason === 'Client withdrew before onboarding.' &&
+      stepAfterCancel.status >= 400 &&
+      resumeAfterCancel.status >= 400,
+  )
+
+  // Onboarding list filters and pagination.
+  const completedOnboardings = resultOf(
+    await call('listOnboardings', { firmId: leadFirmId, status: 'completed' }, leadStaff.token),
+  )
+  const onboardingListPage1 = resultOf(
+    await call('listOnboardings', { firmId: leadFirmId, limit: 1 }, leadOwner.token),
+  )
+  const onboardingListPage2 = resultOf(
+    await call(
+      'listOnboardings',
+      { firmId: leadFirmId, limit: 1, cursor: onboardingListPage1?.nextCursor },
+      leadOwner.token,
+    ),
+  )
+  const onboardingListOther = await call(
+    'listOnboardings',
+    { firmId: leadFirmId },
+    otherLeadOwner.token,
+  )
+  check(
+    'onboarding list is member-readable, filterable by status, cursor-paginated, and firm-scoped',
+    completedOnboardings?.items?.some(
+      (item) =>
+        item.id === onboardingId1 &&
+        item.clientName === 'Northwind Demo LLC' &&
+        item.status === 'completed',
+    ) &&
+      onboardingListPage1?.items?.length === 1 &&
+      onboardingListPage1?.nextCursor &&
+      onboardingListPage2?.items?.length === 1 &&
+      onboardingListPage2.items[0].id !== onboardingListPage1.items[0].id &&
+      onboardingListOther.status >= 400,
+  )
+  const auditActionsPhase5 = (
+    await db.collection('firms').doc(leadFirmId).collection('auditEvents').get()
+  ).docs.map((doc) => doc.get('action'))
+  check(
+    'conversion and template actions are recorded in the audit trail',
+    auditActionsPhase5.includes('lead.converted') &&
+      auditActionsPhase5.includes('template.created') &&
+      auditActionsPhase5.includes('template.updated') &&
+      auditActionsPhase5.includes('template.archived'),
+    JSON.stringify([...new Set(auditActionsPhase5)]),
+  )
+
   const failed = results.filter((result) => !result.pass)
   console.log(`SUMMARY ${results.length - failed.length}/${results.length} checks passed`)
   if (failed.length > 0) {

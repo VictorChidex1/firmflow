@@ -1,5 +1,20 @@
 export { ensureUserProfile, listMyFirms, revokeMySessions } from './account'
 export { listContactEnquiries, submitContactEnquiry } from './contact'
+export {
+  cancelOnboarding,
+  convertLeadToClient,
+  createOnboardingTemplate,
+  getClient,
+  listClients,
+  listOnboardings,
+  listOnboardingTemplates,
+  pauseOnboarding,
+  resumeOnboarding,
+  setOnboardingStepStatus,
+  updateClient,
+  updateOnboardingStep,
+  updateOnboardingTemplate,
+} from './clients'
 export { createFirm, updateFirmSettings } from './firms'
 export {
   addLeadActivity,

@@ -47,6 +47,31 @@ service cloud.firestore {
           allow write: if false;
         }
       }
+
+      match /clients/{clientId} {
+        allow read: if isActiveMember(firmId);
+        allow write: if false;
+
+        match /activity/{activityId} {
+          allow read: if isActiveMember(firmId);
+          allow write: if false;
+        }
+      }
+
+      match /onboardingTemplates/{templateId} {
+        allow read: if isActiveMember(firmId);
+        allow write: if false;
+      }
+
+      match /onboardings/{onboardingId} {
+        allow read: if isActiveMember(firmId);
+        allow write: if false;
+      }
+
+      match /onboardingSteps/{stepId} {
+        allow read: if isActiveMember(firmId);
+        allow write: if false;
+      }
     }
 
     // Platform-admin allowlist, contact inbox, invitations, audit events, slugs,

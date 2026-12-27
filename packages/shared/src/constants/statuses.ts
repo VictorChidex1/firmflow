@@ -25,6 +25,7 @@ export const ONBOARDING_STATUSES = [
   'not_started',
   'in_progress',
   'blocked',
+  'paused',
   'completed',
   'cancelled',
 ] as const

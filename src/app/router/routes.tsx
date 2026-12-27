@@ -7,6 +7,7 @@ import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
+import { ClientDetailPage } from '@/features/clients/ClientDetailPage'
 import { ClientsPage } from '@/features/clients/ClientsPage'
 import { OverviewPage } from '@/features/dashboard/OverviewPage'
 import { EnquiriesPage } from '@/features/enquiries/EnquiriesPage'
@@ -106,6 +107,7 @@ export const appRoutes: RouteObject[] = [
       { path: 'leads', element: <LeadsPage /> },
       { path: 'leads/:leadId', element: <LeadDetailPage /> },
       { path: 'clients', element: <ClientsPage /> },
+      { path: 'clients/:clientId', element: <ClientDetailPage /> },
       { path: 'onboarding', element: <OnboardingPage /> },
       { path: 'tasks', element: <TasksPage /> },
       { path: 'follow-ups', element: <FollowUpsPage /> },

@@ -184,6 +184,18 @@ existing lead or explicit acknowledgement before saving — no automatic merge. 
 Manager manage all leads; Staff can view all firm leads, edit/status-update only assigned
 leads, add notes there, and create leads auto-assigned to themselves.
 
+**Phase 5 — Clients & Onboarding (local emulator):** qualified, proposal, or won leads can be
+converted to clients from the lead detail page. Conversion is an atomic, idempotent server
+transaction that creates exactly one client, snapshots the selected firm-approved onboarding
+template into separate step documents, links the source lead, and preserves lead history.
+`/app/clients` lists client records with search/status/relationship-owner filters and cursor
+pagination; `/app/clients/:clientId` shows client details, the onboarding checklist (assignment,
+due dates, blockers, waivers, pause/resume/cancel with recorded reasons), linked source lead,
+read-only Phase 6 task/follow-up sections, and activity history. `/app/onboarding` lists
+onboarding instances and provides owner/admin template management (1–20 steps, at least one
+required, archive/restore, no hard delete). Required steps gate completion: onboarding completes
+and the client becomes active only when every required step is completed or explicitly waived.
+
 **Production bootstrap (requires Blaze + approval):** enable Email/Password in Firebase Auth,
 deploy Functions + Firestore rules/indexes, create the admin user and `platformAdmins/{uid}`
 document. Staging on Vercel remains frontend-only, so Phase 3 works on the local emulator until

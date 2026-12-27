@@ -56,6 +56,7 @@ export const LEAD_ACTIVITY_TYPES = [
   'status_changed',
   'next_action_updated',
   'note_added',
+  'lead_converted',
 ] as const
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/

@@ -23,6 +23,7 @@ export interface LeadItem {
   closedReason: string | null
   closedAt: string | null
   convertedClientId: string | null
+  onboardingId: string | null
   createdBy: string
   updatedBy: string
   createdAt: string | null
@@ -134,6 +135,7 @@ function parseLead(raw: unknown): LeadItem {
     closedReason: asNullableString(data.closedReason),
     closedAt: asNullableString(data.closedAt),
     convertedClientId: asNullableString(data.convertedClientId),
+    onboardingId: asNullableString(data.onboardingId),
     createdBy: asString(data.createdBy),
     updatedBy: asString(data.updatedBy),
     createdAt: asNullableString(data.createdAt),
