@@ -140,7 +140,8 @@ describe('Firm Workspace shell and routing (/app)', () => {
     renderApp('/app/does-not-exist')
 
     expect(await screen.findByText('Page not found')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/')
+    const main = screen.getByRole('main')
+    expect(within(main).getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/')
   })
 
   it('uses the brand logo, active firm selector, and account menu without exposing fake controls', async () => {

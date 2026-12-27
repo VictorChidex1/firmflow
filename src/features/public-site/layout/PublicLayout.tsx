@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
 
+import { ScrollToTopButton } from '@/components/common/ScrollToTopButton'
 import { PageSkeleton } from '@/components/feedback/LoadingState'
 import { useRouteScroll } from '@/lib/useRouteScroll'
 
@@ -33,6 +34,7 @@ export function PublicLayout() {
         </Suspense>
       </main>
       <PublicFooter />
+      <ScrollToTopButton />
     </div>
   )
 }

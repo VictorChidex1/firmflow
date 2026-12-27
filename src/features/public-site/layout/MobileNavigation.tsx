@@ -10,6 +10,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
+import { useAuth } from '@/lib/auth/authContext'
 
 import { ACCOUNT_PUBLIC_NAV, DEMO_CTA, PRIMARY_PUBLIC_NAV, TRIAL_CTA } from './publicNav'
 
@@ -20,6 +21,9 @@ import { ACCOUNT_PUBLIC_NAV, DEMO_CTA, PRIMARY_PUBLIC_NAV, TRIAL_CTA } from './p
  */
 export function MobileNavigation() {
   const [open, setOpen] = useState(false)
+  const { status: authStatus, user, signOut } = useAuth()
+  const authLoading = authStatus === 'loading'
+  const signedIn = authStatus === 'ready' && Boolean(user)
   const close = () => setOpen(false)
 
   return (
@@ -49,27 +53,59 @@ export function MobileNavigation() {
             </Link>
           ))}
           <div className="my-3 border-t border-border" />
-          {ACCOUNT_PUBLIC_NAV.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              onClick={close}
-              className="rounded-lg px-3 py-2.5 text-[15px] font-medium text-text-secondary transition-colors hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              {item.label}
-            </Link>
-          ))}
+          {authLoading ? (
+            <p className="px-3 py-2.5 text-sm text-text-muted">Checking account…</p>
+          ) : signedIn ? (
+            <>
+              <Link
+                to="/app"
+                onClick={close}
+                className="rounded-lg px-3 py-2.5 text-[15px] font-medium text-text-primary transition-colors hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                Open Dashboard
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  close()
+                  void signOut()
+                }}
+                className="rounded-lg px-3 py-2.5 text-left text-[15px] font-medium text-text-secondary transition-colors hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                Sign out
+              </button>
+            </>
+          ) : (
+            ACCOUNT_PUBLIC_NAV.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={close}
+                className="rounded-lg px-3 py-2.5 text-[15px] font-medium text-text-secondary transition-colors hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                {item.label}
+              </Link>
+            ))
+          )}
           <div className="mt-4 flex flex-col gap-2 px-1">
             <Button asChild variant="outline">
               <Link to={DEMO_CTA.to} onClick={close}>
                 {DEMO_CTA.label}
               </Link>
             </Button>
-            <Button asChild>
-              <Link to={TRIAL_CTA.to} onClick={close}>
-                {TRIAL_CTA.label}
-              </Link>
-            </Button>
+            {authLoading ? null : signedIn ? (
+              <Button asChild>
+                <Link to="/app" onClick={close}>
+                  Open Dashboard
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild>
+                <Link to={TRIAL_CTA.to} onClick={close}>
+                  {TRIAL_CTA.label}
+                </Link>
+              </Button>
+            )}
           </div>
         </nav>
       </SheetContent>

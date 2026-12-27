@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 
+import { ScrollToTopButton } from '@/components/common/ScrollToTopButton'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState, PageSkeleton } from '@/components/feedback/LoadingState'
 import { FirmSetupPage } from '@/features/firms/FirmSetupPage'
@@ -82,6 +83,7 @@ function AppShellFrame() {
           <Suspense fallback={<PageSkeleton />}>{content}</Suspense>
         </main>
       </div>
+      <ScrollToTopButton />
     </div>
   )
 }

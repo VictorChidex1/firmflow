@@ -1,5 +1,5 @@
 import { FIRM_ROLE_LABELS, type FirmRole } from '@firmflow/shared'
-import { Building2, Check, LogOut, Menu } from 'lucide-react'
+import { Building2, Check, Home, LogOut, Menu } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -54,6 +54,18 @@ export function Topbar() {
       </Sheet>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="h-9 gap-2 rounded-lg px-2.5 text-text-secondary hover:text-brand-navy"
+        >
+          <Link to="/" aria-label="Back to home">
+            <Home className="size-[18px]" aria-hidden="true" />
+            <span className="hidden sm:inline">Back to home</span>
+          </Link>
+        </Button>
+
         <EnvBadge />
 
         {activeFirm ? (
