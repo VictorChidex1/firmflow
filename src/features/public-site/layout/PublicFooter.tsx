@@ -19,6 +19,9 @@ export function PublicFooter() {
   const { status: authStatus, user, signOut } = useAuth()
   const authLoading = authStatus === 'loading'
   const signedIn = authStatus === 'ready' && Boolean(user)
+  const destination = user?.portalClient
+    ? { label: 'Open Client Portal', to: '/client' }
+    : { label: 'Open Dashboard', to: '/app' }
 
   return (
     <footer className="border-t border-border bg-surface-default">
@@ -57,8 +60,8 @@ export function PublicFooter() {
                     {isAccountGroup && signedIn ? (
                       <>
                         <li>
-                          <Link to="/app" className={footerLinkClass}>
-                            Open Dashboard
+                          <Link to={destination.to} className={footerLinkClass}>
+                            {destination.label}
                           </Link>
                         </li>
                         <li>

@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Private client document storage for the Client Portal.
+// Files live only under firm -> client -> request -> submission paths.
+// Firm members and the specific client grant holder may read; only the
+// matching portal client may upload while the request flow is active.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function firmMember(firmId) {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/firms/$(firmId)/members/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/firms/$(firmId)/members/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function portalClient(firmId, clientId) {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/firms/$(firmId)/portalGrants/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/firms/$(firmId)/portalGrants/$(request.auth.uid)).data.status == 'active' &&
+        firestore.get(/databases/(default)/documents/firms/$(firmId)/portalGrants/$(request.auth.uid)).data.clientId == clientId;
+    }
+
+    function allowedContent() {
+      return request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches(
+          'application/pdf|image/png|image/jpeg|image/webp|text/plain|application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        );
+    }
+
+    match /firms/{firmId}/clients/{clientId}/documents/{requestId}/{submissionId}/{fileName} {
+      allow read: if firmMember(firmId) || portalClient(firmId, clientId);
+      allow write: if portalClient(firmId, clientId) && allowedContent();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

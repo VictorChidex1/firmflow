@@ -37,6 +37,8 @@ interface DraftStep {
   title: string
   description: string
   isRequired: boolean
+  clientVisible: boolean
+  clientActionRequired: boolean
 }
 
 interface DraftTemplate {
@@ -49,7 +51,15 @@ function emptyDraft(): DraftTemplate {
   return {
     name: '',
     description: '',
-    steps: [{ title: '', description: '', isRequired: true }],
+    steps: [
+      {
+        title: '',
+        description: '',
+        isRequired: true,
+        clientVisible: false,
+        clientActionRequired: false,
+      },
+    ],
   }
 }
 
@@ -61,6 +71,8 @@ function draftFromTemplate(template: OnboardingTemplate): DraftTemplate {
       title: step.title,
       description: step.description,
       isRequired: step.isRequired,
+      clientVisible: step.clientVisible === true,
+      clientActionRequired: step.clientVisible === true && step.clientActionRequired === true,
     })),
   }
 }
@@ -99,6 +111,8 @@ function TemplateEditorDialog({
       title: step.title.trim(),
       description: step.description.trim(),
       isRequired: step.isRequired,
+      clientVisible: step.clientVisible,
+      clientActionRequired: step.clientVisible && step.clientActionRequired,
     }))
     if (name.length < 2) {
       setError('Template name must be at least 2 characters.')
@@ -199,7 +213,16 @@ function TemplateEditorDialog({
                 onClick={() =>
                   setDraft((current) => ({
                     ...current,
-                    steps: [...current.steps, { title: '', description: '', isRequired: true }],
+                    steps: [
+                      ...current.steps,
+                      {
+                        title: '',
+                        description: '',
+                        isRequired: true,
+                        clientVisible: false,
+                        clientActionRequired: false,
+                      },
+                    ],
                   }))
                 }
               >
@@ -253,15 +276,47 @@ function TemplateEditorDialog({
                       maxLength={500}
                     />
                   </FormField>
-                  <label className="inline-flex items-center gap-2 text-sm text-text-secondary">
-                    <input
-                      type="checkbox"
-                      checked={step.isRequired}
-                      onChange={(event) => updateStep(index, { isRequired: event.target.checked })}
-                      className="size-4 rounded border-border accent-brand-blue"
-                    />
-                    Required to complete onboarding
-                  </label>
+                  <div className="flex flex-wrap gap-x-5 gap-y-2">
+                    <label className="inline-flex items-center gap-2 text-sm text-text-secondary">
+                      <input
+                        type="checkbox"
+                        checked={step.isRequired}
+                        onChange={(event) =>
+                          updateStep(index, { isRequired: event.target.checked })
+                        }
+                        className="size-4 rounded border-border accent-brand-blue"
+                      />
+                      Required to complete onboarding
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-sm text-text-secondary">
+                      <input
+                        type="checkbox"
+                        checked={step.clientVisible}
+                        onChange={(event) =>
+                          updateStep(index, {
+                            clientVisible: event.target.checked,
+                            clientActionRequired: event.target.checked
+                              ? step.clientActionRequired
+                              : false,
+                          })
+                        }
+                        className="size-4 rounded border-border accent-brand-blue"
+                      />
+                      Visible in Client Portal
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-sm text-text-secondary">
+                      <input
+                        type="checkbox"
+                        checked={step.clientActionRequired}
+                        disabled={!step.clientVisible}
+                        onChange={(event) =>
+                          updateStep(index, { clientActionRequired: event.target.checked })
+                        }
+                        className="size-4 rounded border-border accent-brand-blue disabled:opacity-50"
+                      />
+                      Client action required
+                    </label>
+                  </div>
                 </li>
               ))}
             </ol>

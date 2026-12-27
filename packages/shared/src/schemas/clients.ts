@@ -34,6 +34,8 @@ export const templateStepSchema = z.object({
     .max(500, 'Step description must be 500 characters or fewer.')
     .default(''),
   isRequired: z.boolean().default(true),
+  clientVisible: z.boolean().default(false),
+  clientActionRequired: z.boolean().default(false),
 })
 
 export const templateStepsSchema = z
@@ -156,10 +158,19 @@ export const updateOnboardingStepSchema = z
     stepId: id,
     assignedTo: z.string().trim().min(1).max(128).nullable().optional(),
     dueAt: dateTimeSchema.optional(),
+    clientVisible: z.boolean().optional(),
+    clientActionRequired: z.boolean().optional(),
   })
-  .refine((value) => value.assignedTo !== undefined || value.dueAt !== undefined, {
-    message: 'Provide an assignee or due date to update.',
-  })
+  .refine(
+    (value) =>
+      value.assignedTo !== undefined ||
+      value.dueAt !== undefined ||
+      value.clientVisible !== undefined ||
+      value.clientActionRequired !== undefined,
+    {
+      message: 'Provide an assignee, due date, or client portal setting to update.',
+    },
+  )
 
 export const setOnboardingStepStatusSchema = z
   .object({

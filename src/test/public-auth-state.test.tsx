@@ -11,6 +11,7 @@ type TestUser = {
   email: string | null
   displayName: string | null
   emailVerified: boolean
+  portalClient?: boolean
 }
 
 const authMocks = vi.hoisted(() => ({
@@ -253,5 +254,28 @@ describe('auth-aware public site and dashboard navigation', () => {
     await screen.findByRole('heading', { level: 1 })
     setScrollY(700)
     expect(await screen.findByRole('button', { name: 'Scroll to top' })).toBeInTheDocument()
+  })
+})
+
+describe('Client Portal routes and client-account public header', () => {
+  it('redirects signed-out visitors from /client to the Client Portal sign-in page', async () => {
+    renderApp('/client')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sign in to your Client Portal' }),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Email address/)).toBeInTheDocument()
+  })
+
+  it('shows Open Client Portal instead of Open Dashboard for a portal-client account', async () => {
+    currentUser = { ...OWNER, portalClient: true }
+    renderApp('/')
+    await screen.findByRole('heading', { level: 1 })
+    const header = screen.getByRole('banner')
+    const links = within(header).getAllByRole('link', { name: 'Open Client Portal' })
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) expect(link).toHaveAttribute('href', '/client')
+    expect(within(header).queryByRole('link', { name: 'Open Dashboard' })).not.toBeInTheDocument()
+    expect(within(header).queryByRole('link', { name: 'Sign In' })).not.toBeInTheDocument()
+    expect(within(header).queryByRole('link', { name: 'Client Login' })).not.toBeInTheDocument()
   })
 })

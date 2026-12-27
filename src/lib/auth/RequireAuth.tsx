@@ -28,5 +28,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return <Navigate to={`/verify-email?next=${encodeURIComponent(next)}`} replace />
   }
 
+  if (user.portalClient) {
+    return <Navigate to="/client" replace />
+  }
+
   return <>{children}</>
 }

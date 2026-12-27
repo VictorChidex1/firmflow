@@ -196,6 +196,19 @@ onboarding instances and provides owner/admin template management (1–20 steps,
 required, archive/restore, no hard delete). Required steps gate completion: onboarding completes
 and the client becomes active only when every required step is completed or explicitly waived.
 
+**Client Portal (local emulator + Storage emulator):** firms invite clients from Client Detail
+through one-time copyable links (`/client/accept-invite?token=…`, 7-day expiry), with separate
+client login at `/client/login` and a client-facing `/client` workspace. Clients only see
+explicitly shared onboarding steps, document requests, deadlines, and their own uploaded files;
+they never see internal notes, leads, team, or other clients. Onboarding templates and existing
+steps can mark steps visible to clients and optionally require a client response; client
+submissions do not auto-complete internal onboarding (firm staff still verify/complete steps).
+Firm staff can create document requests, review uploads (accept or needs attention), and download
+files. Uploads use private Cloud Storage paths with Storage rules scoped to active firm membership
+or the matching portal grant, 5 MB size limit, and restricted file types. `npm run emulators` now
+includes the Storage emulator on port 9199; restart the emulator to load the new portal Functions
+and Storage rules.
+
 **Production bootstrap (requires Blaze + approval):** enable Email/Password in Firebase Auth,
 deploy Functions + Firestore rules/indexes, create the admin user and `platformAdmins/{uid}`
 document. Staging on Vercel remains frontend-only, so Phase 3 works on the local emulator until

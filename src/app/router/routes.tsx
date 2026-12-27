@@ -7,6 +7,10 @@ import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
+import { ClientAcceptInvitePage } from '@/features/client-portal/ClientAcceptInvitePage'
+import { ClientLoginPage } from '@/features/client-portal/ClientLoginPage'
+import { ClientPortalPage } from '@/features/client-portal/ClientPortalPage'
+import { RequireClientPortal } from '@/features/client-portal/RequireClientPortal'
 import { ClientDetailPage } from '@/features/clients/ClientDetailPage'
 import { ClientsPage } from '@/features/clients/ClientsPage'
 import { OverviewPage } from '@/features/dashboard/OverviewPage'
@@ -58,11 +62,6 @@ export const INTERIM_PUBLIC_PAGES: InterimPublicPage[] = [
     title: 'Terms of Service',
     description: 'The terms governing access to and use of FirmFlow.',
   },
-  {
-    path: 'client/login',
-    title: 'Client Login',
-    description: 'Dedicated Client Portal sign-in for clients of firms using FirmFlow.',
-  },
 ]
 
 /**
@@ -87,12 +86,23 @@ export const appRoutes: RouteObject[] = [
       { path: 'forgot-password', element: <ForgotPasswordPage /> },
       { path: 'verify-email', element: <VerifyEmailPage /> },
       { path: 'accept-invite', element: <AcceptInvitePage /> },
+      { path: 'client/login', element: <ClientLoginPage /> },
+      { path: 'client/accept-invite', element: <ClientAcceptInvitePage /> },
       ...INTERIM_PUBLIC_PAGES.map((page) => ({
         path: page.path,
         element: <UpcomingPage title={page.title} description={page.description} />,
       })),
       { path: '*', element: <NotFoundPage /> },
     ],
+  },
+  {
+    path: 'client',
+    element: (
+      <RequireClientPortal>
+        <ClientPortalPage />
+      </RequireClientPortal>
+    ),
+    errorElement: <RouteErrorPage />,
   },
   {
     path: 'app',

@@ -42,7 +42,8 @@ async function main() {
     process.exit(1)
   }
 
-  const [authPort, firestorePort, functionsPort] = await Promise.all([
+  const [authPort, firestorePort, functionsPort, storagePort] = await Promise.all([
+    getFreePort(),
     getFreePort(),
     getFreePort(),
     getFreePort(),
@@ -55,6 +56,7 @@ async function main() {
     // A symlink keeps this throwaway config pointed at the real Functions build.
     symlinkSync(path.join(repoRoot, 'functions'), path.join(tempDir, 'functions'), 'dir')
     cpSync(path.join(repoRoot, 'firestore.rules'), path.join(tempDir, 'firestore.rules'))
+    cpSync(path.join(repoRoot, 'storage.rules'), path.join(tempDir, 'storage.rules'))
     cpSync(
       path.join(repoRoot, 'firestore.indexes.json'),
       path.join(tempDir, 'firestore.indexes.json'),
@@ -65,11 +67,13 @@ async function main() {
       JSON.stringify(
         {
           firestore: { rules: 'firestore.rules', indexes: 'firestore.indexes.json' },
+          storage: { rules: 'storage.rules' },
           functions: { source: 'functions', codebase: 'default' },
           emulators: {
             auth: { port: authPort },
             functions: { port: functionsPort },
             firestore: { port: firestorePort },
+            storage: { port: storagePort },
             ui: { enabled: false },
             singleProjectMode: true,
           },
@@ -86,7 +90,7 @@ async function main() {
       [
         'emulators:exec',
         '--only',
-        'functions,firestore,auth',
+        'functions,firestore,auth,storage',
         '--project',
         PROJECT_ID,
         '--config',
@@ -95,7 +99,12 @@ async function main() {
       ],
       {
         cwd: tempDir,
-        env: { ...process.env, EMU_PROJECT: PROJECT_ID, EMU_FUNCTIONS_PORT: String(functionsPort) },
+        env: {
+          ...process.env,
+          EMU_PROJECT: PROJECT_ID,
+          EMU_FUNCTIONS_PORT: String(functionsPort),
+          E2E_STORAGE_PORT: String(storagePort),
+        },
         stdio: 'inherit',
       },
     )

@@ -135,6 +135,8 @@ function templateClient(snap: DocumentSnapshot) {
       title: asString(step.title),
       description: asString(step.description),
       isRequired: step.isRequired !== false,
+      clientVisible: step.clientVisible === true,
+      clientActionRequired: step.clientVisible === true && step.clientActionRequired === true,
       sortOrder: typeof step.sortOrder === 'number' ? step.sortOrder : index,
     })),
     createdBy: asString(data.createdBy),
@@ -190,6 +192,11 @@ function stepClient(snap: DocumentSnapshot, labels: Map<string, string>) {
     waivedAt: timestampToIso(data.waivedAt),
     waivedBy: typeof data.waivedBy === 'string' ? data.waivedBy : null,
     waiverReason: typeof data.waiverReason === 'string' ? data.waiverReason : null,
+    clientVisible: data.clientVisible === true,
+    clientActionRequired: data.clientVisible === true && data.clientActionRequired === true,
+    clientResponse: asString(data.clientResponse),
+    clientSubmittedAt: timestampToIso(data.clientSubmittedAt),
+    clientSubmittedBy: typeof data.clientSubmittedBy === 'string' ? data.clientSubmittedBy : null,
     sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
     createdAt: timestampToIso(data.createdAt),
     updatedAt: timestampToIso(data.updatedAt),
@@ -281,6 +288,8 @@ export const createOnboardingTemplate = onCall(CALLABLE_OPTIONS, async (request)
     title: step.title,
     description: step.description,
     isRequired: step.isRequired,
+    clientVisible: step.clientVisible === true,
+    clientActionRequired: step.clientVisible === true && step.clientActionRequired === true,
     sortOrder: index,
   }))
   await db.runTransaction(async (transaction) => {
@@ -340,6 +349,8 @@ export const updateOnboardingTemplate = onCall(CALLABLE_OPTIONS, async (request)
         title: step.title,
         description: step.description,
         isRequired: step.isRequired,
+        clientVisible: step.clientVisible === true,
+        clientActionRequired: step.clientVisible === true && step.clientActionRequired === true,
         sortOrder: index,
       }))
       changedFields.push('steps')
@@ -536,6 +547,11 @@ export const convertLeadToClient = onCall(CALLABLE_OPTIONS, async (request) => {
         waivedAt: null,
         waivedBy: null,
         waiverReason: null,
+        clientVisible: step.clientVisible === true,
+        clientActionRequired: step.clientVisible === true && step.clientActionRequired === true,
+        clientResponse: '',
+        clientSubmittedAt: null,
+        clientSubmittedBy: null,
         sortOrder: index,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
@@ -921,6 +937,25 @@ export const updateOnboardingStep = onCall(CALLABLE_OPTIONS, async (request) => 
     if (parsed.dueAt !== undefined) {
       changes.dueAt = parseTimestamp(parsed.dueAt)
       summaries.push(parsed.dueAt ? 'Step due date updated' : 'Step due date cleared')
+    }
+    if (parsed.clientVisible !== undefined) {
+      changes.clientVisible = parsed.clientVisible
+      if (!parsed.clientVisible) changes.clientActionRequired = false
+      summaries.push(
+        parsed.clientVisible ? 'Step shared with client portal' : 'Step hidden from client portal',
+      )
+    }
+    if (parsed.clientActionRequired !== undefined) {
+      const visible =
+        parsed.clientVisible !== undefined
+          ? parsed.clientVisible
+          : dataOf(stepSnap).clientVisible === true
+      changes.clientActionRequired = visible && parsed.clientActionRequired
+      summaries.push(
+        changes.clientActionRequired
+          ? 'Client action required for step'
+          : 'Client action no longer required',
+      )
     }
     transaction.set(stepRef, changes, { merge: true })
     transaction.set(onboardingRef, { updatedAt: FieldValue.serverTimestamp() }, { merge: true })

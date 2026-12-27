@@ -2356,6 +2356,207 @@ async function main() {
     JSON.stringify([...new Set(auditActionsPhase5)]),
   )
 
+  // ---------------------------------------------------------------------------
+  // Client Portal — access, isolation, requests, and portal callables
+  // ---------------------------------------------------------------------------
+  const portalClientUid = 'portal-client-' + Math.random().toString(36).slice(2, 8)
+  await auth.createUser({
+    uid: portalClientUid,
+    email: 'avery@example.com',
+    emailVerified: true,
+    displayName: 'Portal Client',
+    password: 'Synthetic-Test-Pass-1!',
+  })
+  const portalClientToken = await exchangeCustomToken(portalClientUid)
+  const portalInviteDeniedStaff = await call(
+    'createClientPortalInvitation',
+    { firmId: leadFirmId, clientId: clientId1 },
+    leadStaff.token,
+  )
+  const portalInvite = await call(
+    'createClientPortalInvitation',
+    { firmId: leadFirmId, clientId: clientId1 },
+    leadManager.token,
+  )
+  const portalInviteToken = resultOf(portalInvite)?.token
+  check(
+    'only managers+ can invite a client to the Client Portal',
+    portalInviteDeniedStaff.status >= 400 &&
+      portalInvite.status === 200 &&
+      Boolean(portalInviteToken),
+    JSON.stringify({ staff: portalInviteDeniedStaff.status, manager: portalInvite.status }),
+  )
+  const portalPreview = await call(
+    'getClientPortalInvitationPreview',
+    { token: portalInviteToken },
+    portalClientToken,
+  )
+  const portalAcceptWrongEmail = await call(
+    'acceptClientPortalInvitation',
+    { token: portalInviteToken },
+    otherLeadOwner.token,
+  )
+  const portalAccept = await call(
+    'acceptClientPortalInvitation',
+    { token: portalInviteToken },
+    portalClientToken,
+  )
+  const portalAcceptReplay = await call(
+    'acceptClientPortalInvitation',
+    { token: portalInviteToken },
+    portalClientToken,
+  )
+  check(
+    'Client Portal invitation previews, rejects wrong email, accepts matching email, and replays idempotently',
+    portalPreview.status === 200 &&
+      resultOf(portalPreview)?.invitation?.invitedEmail === 'avery@example.com' &&
+      portalAcceptWrongEmail.status >= 400 &&
+      portalAccept.status === 200 &&
+      portalAcceptReplay.status === 200 &&
+      resultOf(portalAcceptReplay)?.replayed === true,
+  )
+  const portalContext = await call('getClientPortalContext', {}, portalClientToken)
+  const portalContextData = resultOf(portalContext)
+  const portalContextOtherFirm = await call('getClientPortalContext', {}, otherLeadOwner.token)
+  check(
+    'portal context returns only the granted firm/client and denies accounts without a grant',
+    portalContext.status === 200 &&
+      portalContextData?.firm?.id === leadFirmId &&
+      portalContextData?.client?.id === clientId1 &&
+      portalContextData?.client?.id !== raceClients.docs[0]?.id &&
+      !!portalContextData?.onboarding &&
+      Array.isArray(portalContextData?.requests) &&
+      portalContextOtherFirm.status >= 400,
+    JSON.stringify({ firm: portalContextData?.firm?.id, client: portalContextData?.client?.id }),
+  )
+  const adminStateOwner = await call(
+    'getClientPortalAdminState',
+    { firmId: leadFirmId, clientId: clientId1 },
+    leadOwner.token,
+  )
+  const adminStateStaff = await call(
+    'getClientPortalAdminState',
+    { firmId: leadFirmId, clientId: clientId1 },
+    leadStaff.token,
+  )
+  const adminStateOutsider = await call(
+    'getClientPortalAdminState',
+    { firmId: leadFirmId, clientId: clientId1 },
+    otherLeadOwner.token,
+  )
+  const adminStatePortalClient = await call(
+    'getClientPortalAdminState',
+    { firmId: leadFirmId, clientId: clientId1 },
+    portalClientToken,
+  )
+  check(
+    'portal admin state is readable by firm members but denied to other firms and portal clients',
+    adminStateOwner.status === 200 &&
+      adminStateStaff.status === 200 &&
+      adminStateOutsider.status >= 400 &&
+      adminStatePortalClient.status >= 400 &&
+      resultOf(adminStateOwner)?.grants?.some(
+        (grant) => grant.email === 'avery@example.com' && grant.status === 'active',
+      ),
+  )
+  const portalDocRequest = await call(
+    'createClientDocumentRequest',
+    {
+      firmId: leadFirmId,
+      clientId: clientId1,
+      title: 'Proof of business address',
+      instructions: 'Upload a recent document showing your business address.',
+    },
+    leadManager.token,
+  )
+  const portalRequestId = resultOf(portalDocRequest)?.request?.id
+  check(
+    'manager can create a client document request',
+    portalDocRequest.status === 200 && Boolean(portalRequestId),
+  )
+  const portalContextWithRequest = resultOf(
+    await call('getClientPortalContext', {}, portalClientToken),
+  )
+  check(
+    'client portal context includes the document request and no internal notes or other records',
+    portalContextWithRequest?.requests?.some(
+      (request) => request.id === portalRequestId && request.status === 'requested',
+    ) && !JSON.stringify(portalContextWithRequest).includes('Synthetic internal client note'),
+  )
+  const prepareOwn = await call(
+    'prepareClientPortalUpload',
+    {
+      firmId: leadFirmId,
+      clientId: clientId1,
+      requestId: portalRequestId,
+      fileName: 'address-proof.pdf',
+      contentType: 'application/pdf',
+      size: 1024,
+    },
+    portalClientToken,
+  )
+  const prepareOtherClient = await call(
+    'prepareClientPortalUpload',
+    {
+      firmId: leadFirmId,
+      clientId: raceClients.docs[0]?.id,
+      requestId: portalRequestId,
+      fileName: 'address-proof.pdf',
+      contentType: 'application/pdf',
+      size: 1024,
+    },
+    portalClientToken,
+  )
+  check(
+    'portal upload preparation is scoped to the granted client and rejects cross-client attempts',
+    prepareOwn.status === 200 &&
+      resultOf(prepareOwn)?.storagePath?.startsWith(
+        `firms/${leadFirmId}/clients/${clientId1}/documents/${portalRequestId}/`,
+      ) &&
+      prepareOtherClient.status >= 400,
+  )
+  const submitWithoutObject = await call(
+    'submitClientPortalDocument',
+    {
+      firmId: leadFirmId,
+      clientId: clientId1,
+      requestId: portalRequestId,
+      submissionId: resultOf(prepareOwn)?.submissionId,
+      fileName: 'address-proof.pdf',
+      contentType: 'application/pdf',
+      size: 1024,
+    },
+    portalClientToken,
+  )
+  check(
+    'portal document completion rejects when no uploaded Storage object exists',
+    submitWithoutObject.status >= 400,
+  )
+  const revokeGrant = await call(
+    'revokeClientPortalGrant',
+    { firmId: leadFirmId, uid: portalClientUid },
+    leadManager.token,
+  )
+  const contextAfterRevoke = await call('getClientPortalContext', {}, portalClientToken)
+  check(
+    'revoking a portal grant immediately removes Client Portal access',
+    revokeGrant.status === 200 && contextAfterRevoke.status >= 400,
+  )
+  const portalRulesClientRead = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/portalGrants/${portalClientUid}`,
+    portalClientToken,
+  )
+  const portalRulesFirmRead = await rulesRequest(
+    'GET',
+    `firms/${leadFirmId}/portalGrants/${portalClientUid}`,
+    leadOwner.token,
+  )
+  check(
+    'Firestore rules deny direct client access to portal grant records',
+    portalRulesClientRead >= 400 && portalRulesFirmRead >= 400,
+  )
+
   const failed = results.filter((result) => !result.pass)
   console.log(`SUMMARY ${results.length - failed.length}/${results.length} checks passed`)
   if (failed.length > 0) {

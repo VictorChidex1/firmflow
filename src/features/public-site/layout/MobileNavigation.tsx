@@ -24,6 +24,9 @@ export function MobileNavigation() {
   const { status: authStatus, user, signOut } = useAuth()
   const authLoading = authStatus === 'loading'
   const signedIn = authStatus === 'ready' && Boolean(user)
+  const destination = user?.portalClient
+    ? { label: 'Open Client Portal', to: '/client' }
+    : { label: 'Open Dashboard', to: '/app' }
   const close = () => setOpen(false)
 
   return (
@@ -58,11 +61,11 @@ export function MobileNavigation() {
           ) : signedIn ? (
             <>
               <Link
-                to="/app"
+                to={destination.to}
                 onClick={close}
                 className="rounded-lg px-3 py-2.5 text-[15px] font-medium text-text-primary transition-colors hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
-                Open Dashboard
+                {destination.label}
               </Link>
               <button
                 type="button"
@@ -95,8 +98,8 @@ export function MobileNavigation() {
             </Button>
             {authLoading ? null : signedIn ? (
               <Button asChild>
-                <Link to="/app" onClick={close}>
-                  Open Dashboard
+                <Link to={destination.to} onClick={close}>
+                  {destination.label}
                 </Link>
               </Button>
             ) : (

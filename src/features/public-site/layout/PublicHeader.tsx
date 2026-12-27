@@ -20,10 +20,12 @@ import { ACCOUNT_PUBLIC_NAV, DEMO_CTA, TRIAL_CTA } from './publicNav'
 function PublicAccountMenu({
   email,
   initial,
+  destination,
   onSignOut,
 }: {
   email: string
   initial: string
+  destination: { label: string; to: string }
   onSignOut: () => void
 }) {
   return (
@@ -45,9 +47,9 @@ function PublicAccountMenu({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/app">
+          <Link to={destination.to}>
             <LayoutDashboard className="size-4" aria-hidden="true" />
-            Open Dashboard
+            {destination.label}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onSignOut}>
@@ -71,6 +73,9 @@ export function PublicHeader() {
   const signedIn = authStatus === 'ready' && Boolean(user)
   const accountLabel = user?.email ?? user?.displayName ?? 'Account'
   const initial = (user?.email ?? user?.displayName ?? 'U').charAt(0).toUpperCase()
+  const destination = user?.portalClient
+    ? { label: 'Open Client Portal', to: '/client' }
+    : { label: 'Open Dashboard', to: '/app' }
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-surface-default/80 shadow-[0_1px_2px_rgba(3,16,41,0.04)] backdrop-blur-xl supports-[backdrop-filter]:bg-surface-default/75">
@@ -116,6 +121,7 @@ export function PublicHeader() {
               <PublicAccountMenu
                 email={accountLabel}
                 initial={initial}
+                destination={destination}
                 onSignOut={() => void signOut()}
               />
               <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-border" />
@@ -132,7 +138,7 @@ export function PublicHeader() {
                 size="sm"
                 className="h-9 rounded-full px-4 shadow-md shadow-brand-blue/20"
               >
-                <Link to="/app">Open Dashboard</Link>
+                <Link to={destination.to}>{destination.label}</Link>
               </Button>
             </>
           ) : (
@@ -180,7 +186,7 @@ export function PublicHeader() {
           {!authLoading ? (
             signedIn ? (
               <Button asChild size="sm" className="hidden h-9 rounded-full px-4 sm:inline-flex">
-                <Link to="/app">Open Dashboard</Link>
+                <Link to={destination.to}>{destination.label}</Link>
               </Button>
             ) : (
               <Button asChild size="sm" className="hidden h-9 rounded-full px-4 sm:inline-flex">

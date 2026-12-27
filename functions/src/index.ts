@@ -43,3 +43,19 @@ export {
   transferFirmOwnership,
   updateMemberRole,
 } from './team'
+
+export {
+  acceptClientPortalInvitation,
+  cancelClientDocumentRequest,
+  createClientDocumentRequest,
+  createClientPortalInvitation,
+  getClientPortalAdminState,
+  getClientPortalContext,
+  getClientPortalInvitationPreview,
+  prepareClientPortalUpload,
+  reviewClientPortalDocument,
+  revokeClientPortalGrant,
+  revokeClientPortalInvitation,
+  submitClientPortalDocument,
+  submitClientPortalStep,
+} from './portal'

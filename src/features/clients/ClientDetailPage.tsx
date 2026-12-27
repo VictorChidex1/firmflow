@@ -54,6 +54,7 @@ import {
   toDateTimeLocalValue,
 } from '@/features/leads/leadFormat'
 
+import { ClientPortalAdminCard } from './ClientPortalAdminCard'
 import {
   CLIENT_STATUS_LABELS,
   CLIENT_STATUS_TONES,
@@ -296,6 +297,10 @@ function StepEditorDialog({
 }) {
   const [assignedTo, setAssignedTo] = useState(step.assignedTo ?? '')
   const [dueAt, setDueAt] = useState(toDateTimeLocalValue(step.dueAt, timeZone))
+  const [clientVisible, setClientVisible] = useState(step.clientVisible === true)
+  const [clientActionRequired, setClientActionRequired] = useState(
+    step.clientVisible === true && step.clientActionRequired === true,
+  )
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -311,6 +316,8 @@ function StepEditorDialog({
         stepId: step.id,
         assignedTo: assignedTo || null,
         dueAt: fromDateTimeLocalValue(dueAt, timeZone),
+        clientVisible,
+        clientActionRequired: clientVisible && clientActionRequired,
       })
       await onSaved()
       onOpenChange(false)
@@ -363,6 +370,33 @@ function StepEditorDialog({
               onChange={(event) => setDueAt(event.target.value)}
             />
           </FormField>
+          <div className="space-y-2 rounded-xl border border-border bg-surface-canvas p-3">
+            <p className="text-xs font-semibold tracking-wide text-text-muted uppercase">
+              Client Portal
+            </p>
+            <label className="flex items-center gap-2 text-sm text-text-secondary">
+              <input
+                type="checkbox"
+                checked={clientVisible}
+                onChange={(event) => {
+                  setClientVisible(event.target.checked)
+                  if (!event.target.checked) setClientActionRequired(false)
+                }}
+                className="size-4 rounded border-border accent-brand-blue"
+              />
+              Visible in Client Portal
+            </label>
+            <label className="flex items-center gap-2 text-sm text-text-secondary">
+              <input
+                type="checkbox"
+                checked={clientActionRequired}
+                disabled={!clientVisible}
+                onChange={(event) => setClientActionRequired(event.target.checked)}
+                className="size-4 rounded border-border accent-brand-blue disabled:opacity-50"
+              />
+              Client action required
+            </label>
+          </div>
           <DialogFooter>
             <Button
               type="button"
@@ -640,6 +674,12 @@ function OnboardingCard({
                       <span className="text-[11px] font-medium tracking-wide text-text-muted uppercase">
                         {step.isRequired ? 'Required' : 'Optional'}
                       </span>
+                      {step.clientVisible ? (
+                        <StatusBadge label="Client visible" tone="info" />
+                      ) : null}
+                      {step.clientVisible && step.clientActionRequired ? (
+                        <StatusBadge label="Client action" tone="warning" />
+                      ) : null}
                       {overdue ? <StatusBadge label="Overdue" tone="danger" /> : null}
                     </div>
                     {step.description ? (
@@ -654,6 +694,15 @@ function OnboardingCard({
                     ) : null}
                     {step.waiverReason ? (
                       <p className="mt-1 text-xs text-state-warning">Waived: {step.waiverReason}</p>
+                    ) : null}
+                    {step.clientSubmittedAt ? (
+                      <div className="mt-2 rounded-lg border border-brand-blue-border bg-brand-blue-tint p-2.5 text-xs text-brand-navy">
+                        <p className="font-medium">
+                          Client submitted a response ·{' '}
+                          {formatDateTimeInZone(step.clientSubmittedAt, timeZone)}
+                        </p>
+                        <p className="mt-1 whitespace-pre-line">{step.clientResponse}</p>
+                      </div>
                     ) : null}
                   </div>
                   {canManage && editable ? (
@@ -1155,6 +1204,8 @@ export function ClientDetailPage() {
               onError={setActionError}
             />
           ) : null}
+
+          <ClientPortalAdminCard firmId={firmId} clientId={client.id} canManage={canManage} />
 
           <Card>
             <CardHeader>

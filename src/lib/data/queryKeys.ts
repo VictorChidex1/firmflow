@@ -33,6 +33,10 @@ export const queryKeys = {
   auditEvents: (firmId: string, limit = 10) => firmQueryKey(firmId, 'audit-events', { limit }),
   enquiries: (uid: string) =>
     `user:${encodeURIComponent(uid)}:enquiries:${stableParams({ limit: 25 })}`,
+  portalAdmin: (firmId: string, clientId: string) =>
+    firmQueryKey(firmId, 'portal-admin', { clientId }),
+  portalContext: (uid: string) =>
+    `user:${encodeURIComponent(uid)}:client-portal:${stableParams({})}`,
 }
 
 export type FirmQueryNamespace =
@@ -43,6 +47,7 @@ export type FirmQueryNamespace =
   | 'onboarding-templates'
   | 'team'
   | 'audit-events'
+  | 'portal-admin'
 
 /** Marks selected firm-scoped cache namespaces stale without discarding their data. */
 export function invalidateFirmQueries(firmId: string, namespaces?: FirmQueryNamespace[]): void {

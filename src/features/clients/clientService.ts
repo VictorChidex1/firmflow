@@ -71,6 +71,8 @@ export interface TemplateStep {
   title: string
   description: string
   isRequired: boolean
+  clientVisible: boolean
+  clientActionRequired: boolean
   sortOrder: number
 }
 
@@ -129,6 +131,11 @@ export interface OnboardingStepItem {
   waivedAt: string | null
   waivedBy: string | null
   waiverReason: string | null
+  clientVisible: boolean
+  clientActionRequired: boolean
+  clientResponse: string
+  clientSubmittedAt: string | null
+  clientSubmittedBy: string | null
   sortOrder: number
   createdAt: string | null
   updatedAt: string | null
@@ -250,6 +257,8 @@ function parseTemplate(raw: unknown): OnboardingTemplate {
             title: asString(step.title),
             description: asString(step.description),
             isRequired: step.isRequired !== false,
+            clientVisible: step.clientVisible === true,
+            clientActionRequired: step.clientVisible === true && step.clientActionRequired === true,
             sortOrder: asNumber(step.sortOrder) || index,
           }
         })
@@ -315,6 +324,11 @@ function parseStep(raw: unknown): OnboardingStepItem {
     waivedAt: asNullableString(data.waivedAt),
     waivedBy: asNullableString(data.waivedBy),
     waiverReason: asNullableString(data.waiverReason),
+    clientVisible: data.clientVisible === true,
+    clientActionRequired: data.clientVisible === true && data.clientActionRequired === true,
+    clientResponse: asString(data.clientResponse),
+    clientSubmittedAt: asNullableString(data.clientSubmittedAt),
+    clientSubmittedBy: asNullableString(data.clientSubmittedBy),
     sortOrder: asNumber(data.sortOrder),
     createdAt: asNullableString(data.createdAt),
     updatedAt: asNullableString(data.updatedAt),
@@ -395,7 +409,13 @@ export async function createOnboardingTemplate(input: {
   firmId: string
   name: string
   description: string
-  steps: Array<{ title: string; description: string; isRequired: boolean }>
+  steps: Array<{
+    title: string
+    description: string
+    isRequired: boolean
+    clientVisible?: boolean
+    clientActionRequired?: boolean
+  }>
 }): Promise<OnboardingTemplate> {
   const raw = await callFunction<{ template?: unknown }>('createOnboardingTemplate', input)
   invalidateFirmQueries(input.firmId, ['onboarding-templates'])
@@ -551,6 +571,8 @@ export async function updateOnboardingStep(input: {
   stepId: string
   assignedTo?: string | null
   dueAt?: string | null
+  clientVisible?: boolean
+  clientActionRequired?: boolean
 }): Promise<OnboardingStepItem> {
   const raw = await callFunction<{ step?: unknown }>('updateOnboardingStep', input)
   invalidateFirmQueries(input.firmId, ['clients', 'onboardings'])

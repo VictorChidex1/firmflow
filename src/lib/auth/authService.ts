@@ -3,6 +3,8 @@ export interface AuthUser {
   email: string | null
   displayName: string | null
   emailVerified: boolean
+  /** Navigation hint only; portal authorization is always enforced server-side. */
+  portalClient?: boolean
 }
 
 interface FirebaseUserLike {
@@ -12,12 +14,13 @@ interface FirebaseUserLike {
   emailVerified: boolean
 }
 
-function toAuthUser(user: FirebaseUserLike): AuthUser {
+function toAuthUser(user: FirebaseUserLike, portalClient = false): AuthUser {
   return {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
     emailVerified: user.emailVerified,
+    portalClient,
   }
 }
 
@@ -68,10 +71,11 @@ export function subscribeToAuthChanges(onChange: (user: AuthUser | null) => void
             if (result.claims.email_verified !== true) {
               await user.getIdToken(true)
             }
+            return result.claims.portalClient === true
           })
-          .catch(() => undefined)
-          .finally(() => {
-            if (active) onChange(toAuthUser(user))
+          .catch(() => false)
+          .then((portalClient) => {
+            if (active) onChange(toAuthUser(user, portalClient))
           })
       })
     } catch (error) {
@@ -92,7 +96,8 @@ export async function signInWithEmailPassword(email: string, password: string): 
     import('firebase/auth'),
   ])
   const credential = await signInWithEmailAndPassword(getFirebase().auth, email, password)
-  return toAuthUser(credential.user)
+  const tokenResult = await credential.user.getIdTokenResult().catch(() => null)
+  return toAuthUser(credential.user, tokenResult?.claims.portalClient === true)
 }
 
 export async function signUpWithEmailPassword(
@@ -122,7 +127,8 @@ export async function reloadCurrentUser(): Promise<AuthUser | null> {
     // Force-refresh the ID token so email_verified is current for callables.
     await getIdToken(user, true)
   }
-  return toAuthUser(user)
+  const tokenResult = await user.getIdTokenResult().catch(() => null)
+  return toAuthUser(user, tokenResult?.claims.portalClient === true)
 }
 
 export async function resendVerificationEmail(): Promise<void> {

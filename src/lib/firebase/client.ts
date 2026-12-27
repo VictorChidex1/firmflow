@@ -2,6 +2,7 @@ import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth'
 import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
 import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions'
+import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage'
 
 import { isFirebaseConfigured, parseFirebaseEnv, readFirebaseEnv } from './config'
 
@@ -10,6 +11,7 @@ export const EMULATOR_HOST = '127.0.0.1'
 export const AUTH_EMULATOR_PORT = 9099
 export const FIRESTORE_EMULATOR_PORT = 8080
 export const FUNCTIONS_EMULATOR_PORT = 5001
+export const STORAGE_EMULATOR_PORT = 9199
 
 /** Callable Cloud Functions are deployed in us-central1 (US-first market, Phase 0 decision). */
 export const FUNCTIONS_REGION = 'us-central1'
@@ -19,6 +21,7 @@ export interface FirebaseServices {
   auth: Auth
   db: Firestore
   functions: Functions
+  storage: FirebaseStorage
 }
 
 let cached: FirebaseServices | null = null
@@ -27,7 +30,7 @@ let cached: FirebaseServices | null = null
  * Single Firebase initialization entry point for the app.
  * Lazy: the SDK is only initialized on first call, so builds, tests and public
  * pages work without a Firebase project configured. Never import server SDKs here.
- * Storage is intentionally NOT connected — document upload is deferred (Phase 9).
+ * Storage is connected for private Client Portal document uploads.
  */
 export function getFirebase(): FirebaseServices {
   if (cached) return cached
@@ -41,6 +44,7 @@ export function getFirebase(): FirebaseServices {
   const auth = getAuth(app)
   const db = getFirestore(app)
   const functions = getFunctions(app, FUNCTIONS_REGION)
+  const storage = getStorage(app)
 
   // Runs at most once per app instance because `cached` is set before returning
   // and the module-level singleton is reused on subsequent calls.
@@ -50,9 +54,10 @@ export function getFirebase(): FirebaseServices {
     })
     connectFirestoreEmulator(db, EMULATOR_HOST, FIRESTORE_EMULATOR_PORT)
     connectFunctionsEmulator(functions, EMULATOR_HOST, FUNCTIONS_EMULATOR_PORT)
+    connectStorageEmulator(storage, EMULATOR_HOST, STORAGE_EMULATOR_PORT)
   }
 
-  cached = { app, auth, db, functions }
+  cached = { app, auth, db, functions, storage }
   return cached
 }
 
