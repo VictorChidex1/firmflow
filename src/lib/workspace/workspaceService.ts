@@ -1,3 +1,5 @@
+import { invalidateFirmQueries } from '@/lib/data/queryKeys'
+
 import {
   EMPTY_FIRM_CONTACT,
   type CreateFirmInput,
@@ -205,6 +207,7 @@ export async function createFirm(
 
 export async function updateFirmSettings(input: UpdateFirmSettingsInput): Promise<void> {
   await callFunction<unknown>('updateFirmSettings', input)
+  invalidateFirmQueries(input.firmId)
 }
 
 export async function fetchFirmTeam(firmId: string): Promise<TeamData> {
@@ -254,7 +257,9 @@ export async function createFirmInvitation(input: {
   email: string
   role: AssignableFirmRole
 }): Promise<CreatedInvitation> {
-  return callFunction<CreatedInvitation>('createFirmInvitation', input)
+  const result = await callFunction<CreatedInvitation>('createFirmInvitation', input)
+  invalidateFirmQueries(input.firmId)
+  return result
 }
 
 export async function revokeFirmInvitation(input: {
@@ -262,6 +267,7 @@ export async function revokeFirmInvitation(input: {
   invitationId: string
 }): Promise<void> {
   await callFunction<unknown>('revokeFirmInvitation', input)
+  invalidateFirmQueries(input.firmId)
 }
 
 export async function fetchInvitationPreview(token: string): Promise<InvitationPreview> {
@@ -285,8 +291,10 @@ export async function acceptFirmInvitation(
     { token },
   )
   const firm = asRecord(raw.firm)
+  const firmId = asString(raw.firmId)
+  if (firmId) invalidateFirmQueries(firmId)
   return {
-    firmId: asString(raw.firmId),
+    firmId,
     firm: {
       id: asString(firm.id, asString(raw.firmId)),
       displayName: asString(firm.displayName),
@@ -308,6 +316,7 @@ export async function updateMemberRole(input: {
   role: AssignableFirmRole
 }): Promise<void> {
   await callFunction<unknown>('updateMemberRole', input)
+  invalidateFirmQueries(input.firmId)
 }
 
 export async function setMemberStatus(input: {
@@ -322,6 +331,7 @@ export async function setMemberStatus(input: {
         ? 'reactivateMember'
         : 'removeMember'
   await callFunction<unknown>(name, { firmId: input.firmId, memberUid: input.memberUid })
+  invalidateFirmQueries(input.firmId)
 }
 
 export async function transferFirmOwnership(input: {
@@ -329,6 +339,7 @@ export async function transferFirmOwnership(input: {
   memberUid: string
 }): Promise<void> {
   await callFunction<unknown>('transferFirmOwnership', input)
+  invalidateFirmQueries(input.firmId)
 }
 
 export async function revokeMySessions(): Promise<void> {
@@ -355,6 +366,7 @@ export async function fetchFirmAuditEvents(firmId: string, limit = 10): Promise<
 
 export async function leaveFirm(firmId: string): Promise<void> {
   await callFunction<unknown>('leaveFirm', { firmId })
+  invalidateFirmQueries(firmId)
 }
 
 export function emptyFirmContact(): FirmContact {

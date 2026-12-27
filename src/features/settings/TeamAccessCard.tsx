@@ -1,11 +1,13 @@
 import { FIRM_ROLE_LABELS, type FirmRole } from '@firmflow/shared'
 import { ArrowRight, Users } from 'lucide-react'
-import { useEffect, useState } from 'react'
+
 import { Link } from 'react-router-dom'
 
 import { LoadingState } from '@/components/feedback/LoadingState'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
+import { queryKeys } from '@/lib/data/queryKeys'
+import { useCachedQuery } from '@/lib/data/useCachedQuery'
 import { useWorkspace } from '@/lib/workspace/workspaceContext'
 import { fetchFirmTeam, type TeamData } from '@/lib/workspace/workspaceService'
 
@@ -13,30 +15,15 @@ import { fetchFirmTeam, type TeamData } from '@/lib/workspace/workspaceService'
 export function TeamAccessCard() {
   const { activeFirm, activeRole } = useWorkspace()
   const firmId = activeFirm?.id ?? ''
-  const [loaded, setLoaded] = useState<{ firmId: string; team: TeamData } | null>(null)
-  const [failedFirmId, setFailedFirmId] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!firmId) return
-    let cancelled = false
-    fetchFirmTeam(firmId)
-      .then((team) => {
-        if (cancelled) return
-        setLoaded({ firmId, team })
-        setFailedFirmId(null)
-      })
-      .catch(() => {
-        if (cancelled) return
-        setFailedFirmId(firmId)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [firmId])
+  const teamQuery = useCachedQuery<TeamData>(
+    firmId ? queryKeys.team(firmId) : null,
+    () => fetchFirmTeam(firmId),
+    { enabled: Boolean(firmId) },
+  )
 
   if (!activeFirm) return null
-  const team = loaded?.firmId === firmId ? loaded.team : null
-  const failed = failedFirmId === firmId
+  const team = teamQuery.data ?? null
+  const failed = Boolean(teamQuery.error) && !team
   const canManage = activeRole === 'owner' || activeRole === 'admin'
   const activeMembers = team?.members.filter((member) => member.status === 'active').length ?? 0
   const pendingInvites = team?.invitations.length ?? 0

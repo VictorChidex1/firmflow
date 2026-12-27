@@ -1,3 +1,6 @@
+import { definedFields } from '@/lib/data/callableInput'
+import { invalidateFirmQueries } from '@/lib/data/queryKeys'
+
 import type {
   LeadNextActionFilter,
   LeadNextActionState,
@@ -99,7 +102,7 @@ async function callFunction<TOutput>(name: string, data: unknown): Promise<TOutp
     import('firebase/functions'),
   ])
   const callable = httpsCallable<unknown, TOutput>(getFirebase().functions, name)
-  const response = await callable(data)
+  const response = await callable(definedFields(data))
   return response.data
 }
 
@@ -232,6 +235,7 @@ export async function createLead(input: {
     ...input.values,
     acknowledgedDuplicateIds: input.acknowledgedDuplicateIds ?? [],
   })
+  invalidateFirmQueries(input.firmId, ['leads', 'lead-summary'])
   return parseLead(raw.lead)
 }
 
@@ -247,6 +251,7 @@ export async function updateLead(input: {
     ...input.values,
     acknowledgedDuplicateIds: input.acknowledgedDuplicateIds ?? [],
   })
+  invalidateFirmQueries(input.firmId, ['leads', 'lead-summary'])
   return parseLead(raw.lead)
 }
 
@@ -256,6 +261,7 @@ export async function assignLead(input: {
   assignedTo: string | null
 }): Promise<LeadItem> {
   const raw = await callFunction<{ lead?: unknown }>('assignLead', input)
+  invalidateFirmQueries(input.firmId, ['leads', 'lead-summary'])
   return parseLead(raw.lead)
 }
 
@@ -266,6 +272,7 @@ export async function changeLeadStatus(input: {
   closedReason?: string
 }): Promise<LeadItem> {
   const raw = await callFunction<{ lead?: unknown }>('changeLeadStatus', input)
+  invalidateFirmQueries(input.firmId, ['leads', 'lead-summary'])
   return parseLead(raw.lead)
 }
 
@@ -275,6 +282,7 @@ export async function addLeadActivity(input: {
   note: string
 }): Promise<LeadActivityItem> {
   const raw = await callFunction<{ activity?: unknown }>('addLeadActivity', input)
+  invalidateFirmQueries(input.firmId, ['leads', 'lead-summary'])
   return parseActivity(raw.activity)
 }
 

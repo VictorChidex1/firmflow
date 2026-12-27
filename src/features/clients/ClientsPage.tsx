@@ -5,7 +5,7 @@ import {
   type FirmRole,
 } from '@firmflow/shared'
 import { RefreshCw, Search, X } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 
 import { PageHeader } from '@/components/common/PageHeader'
@@ -13,6 +13,7 @@ import { StatusBadge } from '@/components/common/StatusBadge'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
+import { RefreshErrorNotice } from '@/components/feedback/RefreshErrorNotice'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -25,7 +26,10 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useWorkspace } from '@/lib/workspace/workspaceContext'
-import { fetchFirmTeam, type TeamMember } from '@/lib/workspace/workspaceService'
+import { queryKeys } from '@/lib/data/queryKeys'
+import { setQueryData } from '@/lib/data/queryCache'
+import { useCachedQuery } from '@/lib/data/useCachedQuery'
+import { fetchFirmTeam } from '@/lib/workspace/workspaceService'
 
 import { formatDateInZone } from '@/features/leads/leadFormat'
 import {
@@ -53,55 +57,31 @@ export function ClientsPage() {
 
   const [filters, setFilters] = useState<ClientFilters>({})
   const [searchInput, setSearchInput] = useState('')
-  const [reloadKey, setReloadKey] = useState(0)
-  const [loaded, setLoaded] = useState<{
-    key: string
-    items: ClientItem[]
-    nextCursor: string | null
-  } | null>(null)
-  const [failedKey, setFailedKey] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
-  const [members, setMembers] = useState<TeamMember[]>([])
-  const key = `${firmId}|${JSON.stringify(filters)}|${reloadKey}`
 
-  useEffect(() => {
-    if (!firmId) return
-    let cancelled = false
-    listClients({ firmId, ...filters, limit: PAGE_SIZE })
-      .then((result) => {
-        if (cancelled) return
-        setLoaded({ key, items: result.items, nextCursor: result.nextCursor })
-        setFailedKey(null)
-      })
-      .catch(() => {
-        if (!cancelled) setFailedKey(key)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [firmId, filters, key])
-
-  useEffect(() => {
-    if (!firmId) return
-    let cancelled = false
-    fetchFirmTeam(firmId)
-      .then((team) => {
-        if (!cancelled) setMembers(team.members)
-      })
-      .catch(() => {
-        if (!cancelled) setMembers([])
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [firmId])
+  const clientsKey = firmId ? queryKeys.clients(firmId, filters as Record<string, unknown>) : null
+  const clientsQuery = useCachedQuery<{ items: ClientItem[]; nextCursor: string | null }>(
+    clientsKey,
+    () => listClients({ firmId, ...filters, limit: PAGE_SIZE }),
+    { enabled: Boolean(firmId) },
+  )
+  const teamQuery = useCachedQuery(
+    firmId ? queryKeys.team(firmId) : null,
+    () => fetchFirmTeam(firmId),
+    { enabled: Boolean(firmId) },
+  )
 
   if (!activeFirm) return null
-  const current = loaded?.key === key ? loaded : null
-  const failed = failedKey === key
+  const current = clientsQuery.data ?? null
+  const failed = Boolean(clientsQuery.error) && !current
   const items = current?.items ?? []
+  const members = teamQuery.data?.members ?? []
   const hasFilters = Boolean(filters.search || filters.status || filters.assignedTo)
+
+  function refresh() {
+    void clientsQuery.refetch({ force: true })
+  }
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -114,7 +94,8 @@ export function ClientsPage() {
   }
 
   async function loadMore() {
-    if (!current?.nextCursor || loadingMore) return
+    if (!current?.nextCursor || loadingMore || !clientsKey) return
+    const pageKey = clientsKey
     setLoadingMore(true)
     setLoadMoreError(null)
     try {
@@ -124,14 +105,11 @@ export function ClientsPage() {
         limit: PAGE_SIZE,
         cursor: current.nextCursor,
       })
-      setLoaded((previous) => {
-        if (!previous || previous.key !== key) return previous
-        return {
-          key,
-          items: [...previous.items, ...page.items],
-          nextCursor: page.nextCursor,
-        }
-      })
+      setQueryData<{ items: ClientItem[]; nextCursor: string | null }>(pageKey, (previous) =>
+        previous
+          ? { items: [...previous.items, ...page.items], nextCursor: page.nextCursor }
+          : { items: page.items, nextCursor: page.nextCursor },
+      )
     } catch {
       setLoadMoreError('Could not load more clients. Please try again.')
     } finally {
@@ -147,7 +125,7 @@ export function ClientsPage() {
         title="Clients"
         description={`Client records, relationship owners, and onboarding progress for ${activeFirm.displayName}.`}
         actions={
-          <Button variant="outline" size="sm" onClick={() => setReloadKey((value) => value + 1)}>
+          <Button variant="outline" size="sm" onClick={refresh}>
             <RefreshCw className="size-4" aria-hidden="true" />
             Refresh
           </Button>
@@ -222,15 +200,13 @@ export function ClientsPage() {
             ) : null}
           </div>
 
+          {current && clientsQuery.error ? <RefreshErrorNotice onRetry={refresh} /> : null}
+
           {failed ? (
             <ErrorState
               description="Could not load clients. Please try again."
               action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setReloadKey((value) => value + 1)}
-                >
+                <Button variant="outline" size="sm" onClick={refresh}>
                   Try again
                 </Button>
               }

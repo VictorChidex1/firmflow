@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { useAuth } from '@/lib/auth/authContext'
+import { clearQueryCache } from '@/lib/data/queryCache'
 
 import { readStoredActiveFirm, storeActiveFirm } from './activeFirmStorage'
 import {
@@ -29,6 +30,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState<LoadedWorkspace | null>(null)
   const [failedUserId, setFailedUserId] = useState<string | null>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
+  const previousUserIdRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    const previousUserId = previousUserIdRef.current
+    if (previousUserId && previousUserId !== userId) clearQueryCache()
+    previousUserIdRef.current = userId
+  }, [userId])
 
   useEffect(() => {
     if (!userId) return

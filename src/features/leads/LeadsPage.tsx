@@ -9,8 +9,8 @@ import {
   type LeadSource,
   type LeadStatus,
 } from '@firmflow/shared'
-import { Plus, RefreshCw, Search, Target, X } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { Pencil, Plus, RefreshCw, Search, Target, X } from 'lucide-react'
+import { useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { PageHeader } from '@/components/common/PageHeader'
@@ -18,6 +18,7 @@ import { StatusBadge, type StatusTone } from '@/components/common/StatusBadge'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
+import { RefreshErrorNotice } from '@/components/feedback/RefreshErrorNotice'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -29,8 +30,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useAuth } from '@/lib/auth/authContext'
 import { useWorkspace } from '@/lib/workspace/workspaceContext'
-import { fetchFirmTeam, type TeamMember } from '@/lib/workspace/workspaceService'
+import { queryKeys } from '@/lib/data/queryKeys'
+import { setQueryData } from '@/lib/data/queryCache'
+import { useCachedQuery } from '@/lib/data/useCachedQuery'
+import { fetchFirmTeam } from '@/lib/workspace/workspaceService'
 
 import { followUpIndicator, formatDateInZone, formatDateTimeInZone } from './leadFormat'
 import { LeadFormDialog } from './LeadFormDialog'
@@ -43,6 +48,11 @@ import {
 } from './leadService'
 
 const PAGE_SIZE = 25
+
+interface LeadListData {
+  items: LeadItem[]
+  nextCursor: string | null
+}
 
 const STATUS_TONES: Record<LeadStatus, StatusTone> = {
   new: 'neutral',
@@ -60,88 +70,51 @@ function statusLabel(status: LeadStatus): string {
 
 export function LeadsPage() {
   const { activeFirm, activeRole } = useWorkspace()
+  const { user } = useAuth()
   const navigate = useNavigate()
   const firmId = activeFirm?.id ?? ''
   const timeZone = activeFirm?.timezone ?? 'UTC'
 
   const [query, setQuery] = useState<LeadQuery>({})
   const [searchInput, setSearchInput] = useState('')
-  const [reloadKey, setReloadKey] = useState(0)
-  const [loaded, setLoaded] = useState<{
-    key: string
-    items: LeadItem[]
-    nextCursor: string | null
-  } | null>(null)
-  const [failedKey, setFailedKey] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
-  const [summary, setSummary] = useState<{ firmId: string; data: LeadSummaryResult } | null>(null)
-  const [members, setMembers] = useState<TeamMember[]>([])
   const [formOpen, setFormOpen] = useState(false)
+  const [editingLead, setEditingLead] = useState<LeadItem | null>(null)
 
-  const queryKey = `${firmId}|${JSON.stringify(query)}|${reloadKey}`
-
-  useEffect(() => {
-    if (!firmId) return
-    let cancelled = false
-    listLeads({ firmId, ...query, limit: PAGE_SIZE })
-      .then((result) => {
-        if (cancelled) return
-        setLoaded({ key: queryKey, items: result.items, nextCursor: result.nextCursor })
-        setFailedKey(null)
-        setLoadMoreError(null)
-      })
-      .catch(() => {
-        if (cancelled) return
-        setFailedKey(queryKey)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [firmId, query, queryKey])
-
-  useEffect(() => {
-    if (!firmId) return
-    let cancelled = false
-    fetchLeadSummary(firmId)
-      .then((data) => {
-        if (!cancelled) setSummary({ firmId, data })
-      })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-  }, [firmId, reloadKey])
-
-  useEffect(() => {
-    if (!firmId) return
-    let cancelled = false
-    fetchFirmTeam(firmId)
-      .then((team) => {
-        if (!cancelled) setMembers(team.members)
-      })
-      .catch(() => {
-        if (!cancelled) setMembers([])
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [firmId])
+  const leadsKey = firmId ? queryKeys.leads(firmId, query as Record<string, unknown>) : null
+  const leadsQuery = useCachedQuery<LeadListData>(
+    leadsKey,
+    () => listLeads({ firmId, ...query, limit: PAGE_SIZE }),
+    { enabled: Boolean(firmId) },
+  )
+  const summaryQuery = useCachedQuery<LeadSummaryResult>(
+    firmId ? queryKeys.leadSummary(firmId) : null,
+    () => fetchLeadSummary(firmId),
+    { enabled: Boolean(firmId) },
+  )
+  const teamQuery = useCachedQuery(
+    firmId ? queryKeys.team(firmId) : null,
+    () => fetchFirmTeam(firmId),
+    { enabled: Boolean(firmId) },
+  )
 
   if (!activeFirm) return null
 
-  const current = loaded?.key === queryKey ? loaded : null
-  const isError = failedKey === queryKey
-  const loading = !current && !isError
+  const current = leadsQuery.data ?? null
+  const isError = Boolean(leadsQuery.error) && !current
+  const loading = leadsQuery.isLoading
   const items = current?.items ?? []
-  const summaryData = summary?.firmId === firmId ? summary.data : null
+  const summaryData = summaryQuery.data ?? null
+  const members = teamQuery.data?.members ?? []
   const nextActionActive = Boolean(query.nextAction)
   const hasFilters = Boolean(
     query.search || query.status || query.assignedTo || query.source || query.nextAction,
   )
 
   function refresh() {
-    setReloadKey((value) => value + 1)
+    void leadsQuery.refetch({ force: true })
+    void summaryQuery.refetch({ force: true })
   }
 
   function setStatusFilter(status?: LeadStatus) {
@@ -168,7 +141,8 @@ export function LeadsPage() {
   }
 
   async function loadMore() {
-    if (!current?.nextCursor || loadingMore) return
+    if (!current?.nextCursor || loadingMore || !leadsKey) return
+    const pageKey = leadsKey
     setLoadingMore(true)
     setLoadMoreError(null)
     try {
@@ -178,14 +152,11 @@ export function LeadsPage() {
         limit: PAGE_SIZE,
         cursor: current.nextCursor,
       })
-      setLoaded((previous) => {
-        if (!previous || previous.key !== queryKey) return previous
-        return {
-          key: queryKey,
-          items: [...previous.items, ...page.items],
-          nextCursor: page.nextCursor,
-        }
-      })
+      setQueryData<LeadListData>(pageKey, (previous) =>
+        previous
+          ? { items: [...previous.items, ...page.items], nextCursor: page.nextCursor }
+          : { items: page.items, nextCursor: page.nextCursor },
+      )
     } catch {
       setLoadMoreError('Could not load more leads. Please try again.')
     } finally {
@@ -194,6 +165,23 @@ export function LeadsPage() {
   }
 
   const activeMemberOptions = members.filter((member) => member.status === 'active')
+  function canEditLead(lead: LeadItem): boolean {
+    if (activeRole === 'owner' || activeRole === 'admin' || activeRole === 'manager') return true
+    return activeRole === 'staff' && lead.assignedTo === user?.uid
+  }
+
+  function handleRowKeyDown(event: KeyboardEvent<HTMLElement>, leadId: string) {
+    if (event.target !== event.currentTarget) return
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      navigate(`/app/leads/${leadId}`)
+    }
+  }
+
+  function handleRowClick(event: MouseEvent<HTMLElement>, leadId: string) {
+    if ((event.target as HTMLElement).closest('a, button')) return
+    navigate(`/app/leads/${leadId}`)
+  }
 
   return (
     <div className="space-y-6">
@@ -414,6 +402,8 @@ export function LeadsPage() {
 
       {loading ? <LoadingState label="Loading leads…" /> : null}
 
+      {current && leadsQuery.error ? <RefreshErrorNotice onRetry={refresh} /> : null}
+
       {isError ? (
         <ErrorState
           description="Could not load leads. Check your connection and try again."
@@ -462,13 +452,20 @@ export function LeadsPage() {
                   <TableHead>Owner</TableHead>
                   <TableHead>Next action</TableHead>
                   <TableHead>Updated</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {items.map((lead) => {
                   const followUp = followUpIndicator(lead.nextActionState)
                   return (
-                    <TableRow key={lead.id}>
+                    <TableRow
+                      key={lead.id}
+                      tabIndex={0}
+                      onClick={(event) => handleRowClick(event, lead.id)}
+                      onKeyDown={(event) => handleRowKeyDown(event, lead.id)}
+                      className="cursor-pointer transition-colors hover:bg-surface-subtle/60 focus-visible:bg-surface-subtle/60 focus-visible:outline-none"
+                    >
                       <TableCell>
                         <Link
                           to={`/app/leads/${lead.id}`}
@@ -503,6 +500,32 @@ export function LeadsPage() {
                       <TableCell className="text-xs whitespace-nowrap text-text-muted">
                         {formatDateInZone(lead.updatedAt, timeZone)}
                       </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <Button asChild variant="ghost" size="sm">
+                            <Link
+                              to={`/app/leads/${lead.id}`}
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              Open
+                            </Link>
+                          </Button>
+                          {canEditLead(lead) ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                setEditingLead(lead)
+                              }}
+                            >
+                              <Pencil className="size-3.5" aria-hidden="true" />
+                              Edit
+                            </Button>
+                          ) : null}
+                        </div>
+                      </TableCell>
                     </TableRow>
                   )
                 })}
@@ -516,7 +539,10 @@ export function LeadsPage() {
               return (
                 <li
                   key={lead.id}
-                  className="rounded-xl border border-border bg-surface-default p-4 shadow-xs"
+                  tabIndex={0}
+                  onClick={(event) => handleRowClick(event, lead.id)}
+                  onKeyDown={(event) => handleRowKeyDown(event, lead.id)}
+                  className="cursor-pointer rounded-xl border border-border bg-surface-default p-4 shadow-xs transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <Link
                     to={`/app/leads/${lead.id}`}
@@ -556,6 +582,30 @@ export function LeadsPage() {
                       </dd>
                     </div>
                   </dl>
+                  <div className="mt-3 flex items-center justify-end gap-2 border-t border-border pt-3">
+                    <Button asChild variant="ghost" size="sm">
+                      <Link
+                        to={`/app/leads/${lead.id}`}
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        Open
+                      </Link>
+                    </Button>
+                    {canEditLead(lead) ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setEditingLead(lead)
+                        }}
+                      >
+                        <Pencil className="size-3.5" aria-hidden="true" />
+                        Edit
+                      </Button>
+                    ) : null}
+                  </div>
                 </li>
               )
             })}
@@ -580,6 +630,39 @@ export function LeadsPage() {
             </div>
           ) : null}
         </>
+      ) : null}
+
+      {editingLead ? (
+        <LeadFormDialog
+          mode="edit"
+          firmId={firmId}
+          timeZone={timeZone}
+          activeRole={activeRole as FirmRole}
+          members={members}
+          lead={editingLead}
+          onOpenChange={(open) => {
+            if (!open) setEditingLead(null)
+          }}
+          onSaved={(saved) => {
+            setEditingLead(null)
+            if (leadsKey) {
+              setQueryData<LeadListData>(leadsKey, (previous) =>
+                previous
+                  ? {
+                      items: previous.items.map((item) => (item.id === saved.id ? saved : item)),
+                      nextCursor: previous.nextCursor,
+                    }
+                  : { items: [saved], nextCursor: null },
+              )
+            }
+            void leadsQuery.refetch({ force: true })
+            void summaryQuery.refetch({ force: true })
+          }}
+          onOpenExisting={(leadId) => {
+            setEditingLead(null)
+            navigate(`/app/leads/${leadId}`)
+          }}
+        />
       ) : null}
 
       {formOpen ? (

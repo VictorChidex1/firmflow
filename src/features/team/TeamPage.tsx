@@ -1,6 +1,6 @@
 import { FIRM_ROLE_LABELS, type AssignableFirmRole, type FirmRole } from '@firmflow/shared'
 import { Copy, MailPlus, RefreshCw, Users } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 
 import { PageHeader } from '@/components/common/PageHeader'
 import { StatusBadge, type StatusTone } from '@/components/common/StatusBadge'
@@ -8,11 +8,14 @@ import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
+import { RefreshErrorNotice } from '@/components/feedback/RefreshErrorNotice'
 import { FormField } from '@/components/forms/FormField'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/lib/auth/authContext'
+import { queryKeys } from '@/lib/data/queryKeys'
+import { useCachedQuery } from '@/lib/data/useCachedQuery'
 import { useWorkspace } from '@/lib/workspace/workspaceContext'
 import {
   createFirmInvitation,
@@ -59,9 +62,6 @@ export function TeamPage() {
   const { activeFirm, activeRole, refresh } = useWorkspace()
   const firmId = activeFirm?.id ?? ''
 
-  const [loaded, setLoaded] = useState<{ firmId: string; team: TeamData } | null>(null)
-  const [failedFirmId, setFailedFirmId] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [inviteEmail, setInviteEmail] = useState('')
@@ -71,26 +71,14 @@ export function TeamPage() {
   const [copied, setCopied] = useState(false)
   const [confirm, setConfirm] = useState<{ action: ConfirmAction; member: TeamMember } | null>(null)
 
-  useEffect(() => {
-    if (!firmId) return
-    let cancelled = false
-    fetchFirmTeam(firmId)
-      .then((team) => {
-        if (cancelled) return
-        setLoaded({ firmId, team })
-        setFailedFirmId(null)
-      })
-      .catch(() => {
-        if (cancelled) return
-        setFailedFirmId(firmId)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [firmId, reloadKey])
+  const teamQuery = useCachedQuery<TeamData>(
+    firmId ? queryKeys.team(firmId) : null,
+    () => fetchFirmTeam(firmId),
+    { enabled: Boolean(firmId) },
+  )
 
-  const team = loaded?.firmId === firmId ? loaded.team : null
-  const failed = failedFirmId === firmId
+  const team = teamQuery.data ?? null
+  const failed = Boolean(teamQuery.error) && !team
 
   const inviteRoles = useMemo<AssignableFirmRole[]>(() => {
     if (activeRole === 'owner') return ['admin', 'manager', 'staff']
@@ -100,7 +88,7 @@ export function TeamPage() {
   const canInvite = inviteRoles.length > 0
 
   function reloadTeam() {
-    setReloadKey((current) => current + 1)
+    void teamQuery.refetch({ force: true })
   }
 
   async function handleInvite(event: FormEvent<HTMLFormElement>) {
@@ -227,6 +215,8 @@ export function TeamPage() {
           {actionError}
         </p>
       ) : null}
+
+      {team && teamQuery.error ? <RefreshErrorNotice onRetry={reloadTeam} /> : null}
 
       {!team && !failed ? <LoadingState label="Loading firm team…" /> : null}
 

@@ -1,9 +1,10 @@
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
+import { RefreshErrorNotice } from '@/components/feedback/RefreshErrorNotice'
 import { FormField } from '@/components/forms/FormField'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -18,6 +19,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { queryKeys } from '@/lib/data/queryKeys'
+import { useCachedQuery } from '@/lib/data/useCachedQuery'
 import { useWorkspace } from '@/lib/workspace/workspaceContext'
 import { workspaceErrorMessage } from '@/lib/workspace/workspaceService'
 
@@ -288,39 +291,24 @@ export function OnboardingTemplatesPanel() {
   const timeZone = activeFirm?.timezone ?? 'UTC'
   const canManage = activeRole === 'owner' || activeRole === 'admin'
 
-  const [reloadKey, setReloadKey] = useState(0)
-  const [loaded, setLoaded] = useState<{ key: string; items: OnboardingTemplate[] } | null>(null)
-  const [failedKey, setFailedKey] = useState<string | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<OnboardingTemplate | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const loadKey = `${firmId}|${reloadKey}`
 
-  useEffect(() => {
-    if (!firmId) return
-    let cancelled = false
-    listOnboardingTemplates(firmId)
-      .then((items) => {
-        if (cancelled) return
-        setLoaded({ key: loadKey, items })
-        setFailedKey(null)
-      })
-      .catch(() => {
-        if (!cancelled) setFailedKey(loadKey)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [firmId, loadKey])
+  const templatesQuery = useCachedQuery<OnboardingTemplate[]>(
+    firmId ? queryKeys.onboardingTemplates(firmId) : null,
+    () => listOnboardingTemplates(firmId),
+    { enabled: Boolean(firmId) },
+  )
 
   if (!activeFirm) return null
-  const current = loaded?.key === loadKey ? loaded : null
-  const failed = failedKey === loadKey
-  const items = current?.items ?? []
+  const current = templatesQuery.data ?? null
+  const failed = Boolean(templatesQuery.error) && !current
+  const items = current ?? []
 
   function refresh() {
-    setReloadKey((value) => value + 1)
+    void templatesQuery.refetch({ force: true })
   }
 
   async function toggleArchive(template: OnboardingTemplate) {
@@ -377,6 +365,8 @@ export function OnboardingTemplatesPanel() {
           Only firm owners and admins can create, edit, or archive onboarding templates.
         </p>
       ) : null}
+
+      {current && templatesQuery.error ? <RefreshErrorNotice onRetry={refresh} /> : null}
 
       {failed ? (
         <ErrorState

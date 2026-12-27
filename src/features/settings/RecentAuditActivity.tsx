@@ -1,11 +1,12 @@
 import { History, RefreshCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
 
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
+import { queryKeys } from '@/lib/data/queryKeys'
+import { useCachedQuery } from '@/lib/data/useCachedQuery'
 import { useWorkspace } from '@/lib/workspace/workspaceContext'
 import { fetchFirmAuditEvents, type FirmAuditEvent } from '@/lib/workspace/workspaceService'
 
@@ -16,32 +17,20 @@ export function RecentAuditActivity() {
   const { activeFirm, activeRole } = useWorkspace()
   const firmId = activeFirm?.id ?? ''
   const isAdminRole = activeRole === 'owner' || activeRole === 'admin'
-  const [loaded, setLoaded] = useState<{ firmId: string; events: FirmAuditEvent[] } | null>(null)
-  const [failedFirmId, setFailedFirmId] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
-
-  useEffect(() => {
-    if (!firmId || !isAdminRole) return
-    let cancelled = false
-    fetchFirmAuditEvents(firmId, 10)
-      .then((events) => {
-        if (cancelled) return
-        setLoaded({ firmId, events })
-        setFailedFirmId(null)
-      })
-      .catch(() => {
-        if (cancelled) return
-        setFailedFirmId(firmId)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [firmId, isAdminRole, reloadKey])
+  const auditQuery = useCachedQuery<FirmAuditEvent[]>(
+    firmId && isAdminRole ? queryKeys.auditEvents(firmId, 10) : null,
+    () => fetchFirmAuditEvents(firmId, 10),
+    { enabled: Boolean(firmId) && isAdminRole },
+  )
 
   if (!activeFirm || !isAdminRole) return null
 
-  const events = loaded?.firmId === firmId ? loaded.events : null
-  const failed = failedFirmId === firmId
+  const events = auditQuery.data ?? null
+  const failed = Boolean(auditQuery.error) && !events
+
+  function refresh() {
+    void auditQuery.refetch({ force: true })
+  }
 
   return (
     <Card id="recent-activity" className="scroll-mt-24">
@@ -56,12 +45,7 @@ export function RecentAuditActivity() {
               Latest settings, invitation, membership, and ownership changes recorded for this firm.
             </CardDescription>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setReloadKey((current) => current + 1)}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={refresh}>
             <RefreshCw className="size-4" aria-hidden="true" />
             Refresh
           </Button>
@@ -72,7 +56,7 @@ export function RecentAuditActivity() {
         {!events && failed ? (
           <ErrorState
             description="Could not load recent administrative activity."
-            onRetry={() => setReloadKey((current) => current + 1)}
+            onRetry={refresh}
           />
         ) : null}
         {events && events.length === 0 ? (

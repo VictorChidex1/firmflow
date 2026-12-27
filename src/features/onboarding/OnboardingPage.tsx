@@ -1,6 +1,6 @@
 import { ONBOARDING_STATUSES, type OnboardingStatus } from '@firmflow/shared'
 import { RefreshCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { PageHeader } from '@/components/common/PageHeader'
@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/common/StatusBadge'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
+import { RefreshErrorNotice } from '@/components/feedback/RefreshErrorNotice'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -18,6 +19,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { queryKeys } from '@/lib/data/queryKeys'
+import { setQueryData } from '@/lib/data/queryCache'
+import { useCachedQuery } from '@/lib/data/useCachedQuery'
 import { useWorkspace } from '@/lib/workspace/workspaceContext'
 
 import { formatDateInZone } from '@/features/leads/leadFormat'
@@ -37,41 +41,28 @@ function OnboardingQueue() {
   const firmId = activeFirm?.id ?? ''
   const timeZone = activeFirm?.timezone ?? 'UTC'
   const [status, setStatus] = useState<OnboardingStatus | undefined>(undefined)
-  const [reloadKey, setReloadKey] = useState(0)
-  const [loaded, setLoaded] = useState<{
-    key: string
-    items: OnboardingItem[]
-    nextCursor: string | null
-  } | null>(null)
-  const [failedKey, setFailedKey] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
-  const key = `${firmId}|${status ?? 'all'}|${reloadKey}`
 
-  useEffect(() => {
-    if (!firmId) return
-    let cancelled = false
-    listOnboardings({ firmId, status, limit: PAGE_SIZE })
-      .then((result) => {
-        if (cancelled) return
-        setLoaded({ key, items: result.items, nextCursor: result.nextCursor })
-        setFailedKey(null)
-      })
-      .catch(() => {
-        if (!cancelled) setFailedKey(key)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [firmId, status, key])
+  const onboardingsKey = firmId ? queryKeys.onboardings(firmId, status ? { status } : {}) : null
+  const onboardingsQuery = useCachedQuery<{ items: OnboardingItem[]; nextCursor: string | null }>(
+    onboardingsKey,
+    () => listOnboardings({ firmId, status, limit: PAGE_SIZE }),
+    { enabled: Boolean(firmId) },
+  )
 
   if (!activeFirm) return null
-  const current = loaded?.key === key ? loaded : null
-  const failed = failedKey === key
+  const current = onboardingsQuery.data ?? null
+  const failed = Boolean(onboardingsQuery.error) && !current
   const items = current?.items ?? []
 
+  function refresh() {
+    void onboardingsQuery.refetch({ force: true })
+  }
+
   async function loadMore() {
-    if (!current?.nextCursor || loadingMore) return
+    if (!current?.nextCursor || loadingMore || !onboardingsKey) return
+    const pageKey = onboardingsKey
     setLoadingMore(true)
     setLoadMoreError(null)
     try {
@@ -81,14 +72,11 @@ function OnboardingQueue() {
         limit: PAGE_SIZE,
         cursor: current.nextCursor,
       })
-      setLoaded((previous) => {
-        if (!previous || previous.key !== key) return previous
-        return {
-          key,
-          items: [...previous.items, ...page.items],
-          nextCursor: page.nextCursor,
-        }
-      })
+      setQueryData<{ items: OnboardingItem[]; nextCursor: string | null }>(pageKey, (previous) =>
+        previous
+          ? { items: [...previous.items, ...page.items], nextCursor: page.nextCursor }
+          : { items: page.items, nextCursor: page.nextCursor },
+      )
     } catch {
       setLoadMoreError('Could not load more onboardings. Please try again.')
     } finally {
@@ -119,18 +107,20 @@ function OnboardingQueue() {
               </option>
             ))}
           </select>
-          <Button variant="outline" size="sm" onClick={() => setReloadKey((value) => value + 1)}>
+          <Button variant="outline" size="sm" onClick={refresh}>
             <RefreshCw className="size-4" aria-hidden="true" />
             Refresh
           </Button>
         </div>
       </div>
 
+      {current && onboardingsQuery.error ? <RefreshErrorNotice onRetry={refresh} /> : null}
+
       {failed ? (
         <ErrorState
           description="Could not load onboardings. Please try again."
           action={
-            <Button variant="outline" size="sm" onClick={() => setReloadKey((value) => value + 1)}>
+            <Button variant="outline" size="sm" onClick={refresh}>
               Try again
             </Button>
           }

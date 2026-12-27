@@ -1,11 +1,12 @@
 import { CONTACT_ENQUIRY_TYPE_LABELS, type ContactEnquiryType } from '@firmflow/shared'
 import { Inbox, Mail, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
+import { RefreshErrorNotice } from '@/components/feedback/RefreshErrorNotice'
 import { PermissionState } from '@/components/feedback/PermissionState'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -17,12 +18,16 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useAuth } from '@/lib/auth/authContext'
+import { queryKeys } from '@/lib/data/queryKeys'
+import { setQueryData } from '@/lib/data/queryCache'
+import { useCachedQuery } from '@/lib/data/useCachedQuery'
 import { cn } from '@/lib/utils'
 
 import {
   getEnquiryErrorKind,
   listContactEnquiries,
   type ContactEnquiryItem,
+  type ContactEnquiryPage,
 } from './enquiriesService'
 
 const PAGE_SIZE = 25
@@ -55,73 +60,57 @@ interface EnquiriesInboxProps {
  * and Firestore rules deny all direct client access to the collections.
  */
 export function EnquiriesInbox({ showRefresh = true, className }: EnquiriesInboxProps) {
-  const { signOut } = useAuth()
+  const { user, signOut } = useAuth()
+  const enquiryKey = user?.uid ? queryKeys.enquiries(user.uid) : null
 
-  const [items, setItems] = useState<ContactEnquiryItem[]>([])
-  const [nextCursor, setNextCursor] = useState<string | null>(null)
-  const [status, setStatus] = useState<PageStatus>('loading')
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const enquiriesQuery = useCachedQuery<ContactEnquiryPage>(
+    enquiryKey,
+    () => listContactEnquiries({ limit: PAGE_SIZE }),
+    { enabled: Boolean(user?.uid) },
+  )
+
+  const [permissionOverride, setPermissionOverride] = useState(false)
   const [inlineError, setInlineError] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [selected, setSelected] = useState<ContactEnquiryItem | null>(null)
 
-  const loadFirstPage = useCallback(async () => {
-    setStatus('loading')
-    setErrorMessage(null)
-    setInlineError(null)
-    try {
-      const page = await listContactEnquiries({ limit: PAGE_SIZE })
-      setItems(page.items)
-      setNextCursor(page.nextCursor)
-      setStatus('ready')
-    } catch (error) {
-      const kind = getEnquiryErrorKind(error)
-      if (kind === 'permission-denied' || kind === 'unauthenticated') {
-        setStatus('permission')
-      } else {
-        setStatus('error')
-        setErrorMessage(FIRST_PAGE_ERROR)
-      }
-    }
-  }, [])
+  const data = enquiriesQuery.data ?? null
+  const items = data?.items ?? []
+  const nextCursor = data?.nextCursor ?? null
+  const errorKind = enquiriesQuery.error ? getEnquiryErrorKind(enquiriesQuery.error) : null
+  const isPermission =
+    permissionOverride || errorKind === 'permission-denied' || errorKind === 'unauthenticated'
+  const status: PageStatus = isPermission
+    ? 'permission'
+    : data
+      ? 'ready'
+      : errorKind
+        ? 'error'
+        : 'loading'
+  const errorMessage = status === 'error' ? FIRST_PAGE_ERROR : null
 
-  // Initial load: state updates happen only asynchronously after the request settles.
-  useEffect(() => {
-    let cancelled = false
-    listContactEnquiries({ limit: PAGE_SIZE })
-      .then((page) => {
-        if (cancelled) return
-        setItems(page.items)
-        setNextCursor(page.nextCursor)
-        setStatus('ready')
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return
-        const kind = getEnquiryErrorKind(error)
-        if (kind === 'permission-denied' || kind === 'unauthenticated') {
-          setStatus('permission')
-        } else {
-          setStatus('error')
-          setErrorMessage(FIRST_PAGE_ERROR)
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  function refresh() {
+    setPermissionOverride(false)
+    setInlineError(null)
+    void enquiriesQuery.refetch({ force: true })
+  }
 
   async function loadMore() {
-    if (!nextCursor || loadingMore) return
+    if (!nextCursor || loadingMore || !enquiryKey) return
+    const pageKey = enquiryKey
     setLoadingMore(true)
     setInlineError(null)
     try {
       const page = await listContactEnquiries({ limit: PAGE_SIZE, cursor: nextCursor })
-      setItems((current) => [...current, ...page.items])
-      setNextCursor(page.nextCursor)
+      setQueryData<ContactEnquiryPage>(pageKey, (previous) =>
+        previous
+          ? { items: [...previous.items, ...page.items], nextCursor: page.nextCursor }
+          : page,
+      )
     } catch (error) {
       const kind = getEnquiryErrorKind(error)
       if (kind === 'permission-denied' || kind === 'unauthenticated') {
-        setStatus('permission')
+        setPermissionOverride(true)
       } else {
         setInlineError('Could not load more enquiries. Please try again.')
       }
@@ -134,12 +123,14 @@ export function EnquiriesInbox({ showRefresh = true, className }: EnquiriesInbox
     <div className={cn('space-y-4', className)}>
       {showRefresh && status === 'ready' ? (
         <div className="flex justify-end">
-          <Button variant="outline" size="sm" onClick={() => void loadFirstPage()}>
+          <Button variant="outline" size="sm" onClick={refresh}>
             <RefreshCw className="size-4" aria-hidden="true" />
             Refresh
           </Button>
         </div>
       ) : null}
+
+      {status === 'ready' && enquiriesQuery.error ? <RefreshErrorNotice onRetry={refresh} /> : null}
 
       {status === 'loading' ? <LoadingState label="Loading contact enquiries…" /> : null}
 
@@ -158,7 +149,7 @@ export function EnquiriesInbox({ showRefresh = true, className }: EnquiriesInbox
       {status === 'error' ? (
         <ErrorState
           description={errorMessage ?? 'Could not load contact enquiries.'}
-          onRetry={() => void loadFirstPage()}
+          onRetry={refresh}
         />
       ) : null}
 

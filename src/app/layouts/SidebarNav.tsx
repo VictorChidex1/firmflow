@@ -1,17 +1,25 @@
+import { useEffect } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 
 import { useAuth } from '@/lib/auth/authContext'
 import { usePlatformAdmin } from '@/lib/auth/platformAdminContext'
+import {
+  prefetchCoreWorkspaceTabs,
+  prefetchWorkspaceTab,
+  type PrefetchContext,
+} from '@/lib/data/prefetchWorkspace'
 import { ADMIN_NAV, WORKSPACE_NAV, type NavItem } from '@/lib/navigation'
+import { useWorkspace } from '@/lib/workspace/workspaceContext'
 import { cn } from '@/lib/utils'
 
 interface NavSectionProps {
   title: string
   items: NavItem[]
   onNavigate?: () => void
+  onPrefetch?: (to: string) => void
 }
 
-function NavSection({ title, items, onNavigate }: NavSectionProps) {
+function NavSection({ title, items, onNavigate, onPrefetch }: NavSectionProps) {
   return (
     <div>
       <h2 className="px-3 pb-1.5 text-[11px] font-semibold tracking-wider text-text-muted uppercase">
@@ -19,14 +27,22 @@ function NavSection({ title, items, onNavigate }: NavSectionProps) {
       </h2>
       <ul className="space-y-0.5">
         {items.map((item) => (
-          <NavItemLink key={item.to} item={item} onNavigate={onNavigate} />
+          <NavItemLink key={item.to} item={item} onNavigate={onNavigate} onPrefetch={onPrefetch} />
         ))}
       </ul>
     </div>
   )
 }
 
-function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+function NavItemLink({
+  item,
+  onNavigate,
+  onPrefetch,
+}: {
+  item: NavItem
+  onNavigate?: () => void
+  onPrefetch?: (to: string) => void
+}) {
   const Icon = item.icon
   return (
     <li>
@@ -34,6 +50,8 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
         to={item.to}
         end={item.end}
         onClick={onNavigate}
+        onMouseEnter={() => onPrefetch?.(item.to)}
+        onFocus={() => onPrefetch?.(item.to)}
         className={({ isActive }) =>
           cn(
             'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none',
@@ -63,9 +81,48 @@ interface SidebarNavProps {
 export function SidebarNav({ onNavigate }: SidebarNavProps) {
   const { user } = useAuth()
   const { isAdmin } = usePlatformAdmin()
+  const { activeFirm, activeRole } = useWorkspace()
   const adminItems = ADMIN_NAV.filter(
     (item) => (!item.requiresAuth || user) && (!item.requiresPlatformAdmin || isAdmin),
   )
+  const firmId = activeFirm?.id ?? ''
+  const userId = user?.uid ?? ''
+  const canPrefetch = import.meta.env.MODE !== 'test'
+
+  const context: PrefetchContext = {
+    firmId,
+    userId,
+    role: activeRole,
+    isAdmin,
+  }
+
+  useEffect(() => {
+    if (!canPrefetch || !firmId || !userId) return
+    let cancelled = false
+    let idleId: number | null = null
+    let timeoutId: number | null = null
+    const run = () => {
+      if (cancelled) return
+      prefetchCoreWorkspaceTabs({ firmId, userId, role: activeRole, isAdmin })
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(run, { timeout: 1500 })
+    } else {
+      timeoutId = window.setTimeout(run, 700)
+    }
+    return () => {
+      cancelled = true
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId)
+      }
+      if (timeoutId !== null) window.clearTimeout(timeoutId)
+    }
+  }, [canPrefetch, firmId, userId, activeRole, isAdmin])
+
+  function handlePrefetch(to: string) {
+    if (!canPrefetch) return
+    prefetchWorkspaceTab(to, context)
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -88,8 +145,18 @@ export function SidebarNav({ onNavigate }: SidebarNavProps) {
         aria-label="Primary navigation"
         className="min-h-0 flex-1 space-y-6 overflow-y-auto px-3 py-5"
       >
-        <NavSection title="Workspace" items={WORKSPACE_NAV} onNavigate={onNavigate} />
-        <NavSection title="Administration" items={adminItems} onNavigate={onNavigate} />
+        <NavSection
+          title="Workspace"
+          items={WORKSPACE_NAV}
+          onNavigate={onNavigate}
+          onPrefetch={handlePrefetch}
+        />
+        <NavSection
+          title="Administration"
+          items={adminItems}
+          onNavigate={onNavigate}
+          onPrefetch={handlePrefetch}
+        />
       </nav>
     </div>
   )

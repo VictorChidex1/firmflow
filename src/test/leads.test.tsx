@@ -525,3 +525,126 @@ describe('lead detail, permissions and activity', () => {
     expect(fromDateTimeLocalValue('', 'UTC')).toBeNull()
   })
 })
+
+describe('workspace tab cache', () => {
+  it('renders cached leads immediately when returning to the tab within the fresh window', async () => {
+    const user = userEvent.setup()
+    renderApp('/app/leads')
+
+    expect((await screen.findAllByText('Avery Synthetic')).length).toBeGreaterThan(0)
+    expect(leadMocks.list).toHaveBeenCalledTimes(1)
+    expect(leadMocks.summary).toHaveBeenCalledTimes(1)
+
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
+    await user.click(within(nav).getByRole('link', { name: 'Overview' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
+
+    await user.click(within(nav).getByRole('link', { name: 'Leads' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Leads' })).toBeInTheDocument()
+    expect((await screen.findAllByText('Avery Synthetic')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Loading leads…')).not.toBeInTheDocument()
+    expect(leadMocks.list).toHaveBeenCalledTimes(1)
+    expect(leadMocks.summary).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('lead row actions and edit modal', () => {
+  it('opens a lead when clicking the row body, not only the name link', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp('/app/leads')
+
+    await screen.findAllByText('Avery Synthetic')
+    const row = screen
+      .getAllByRole('row')
+      .find((candidate) => candidate.textContent?.includes('Avery Synthetic'))
+    expect(row).toBeTruthy()
+
+    await user.click(within(row as HTMLElement).getByText('Northwind Demo LLC'))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Avery Synthetic' }),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/app/leads/lead-1')
+  })
+
+  it('supports keyboard opening of a focused lead row', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp('/app/leads')
+
+    await screen.findAllByText('Avery Synthetic')
+    const row = screen
+      .getAllByRole('row')
+      .find((candidate) => candidate.textContent?.includes('Avery Synthetic')) as HTMLElement
+    row.focus()
+    await user.keyboard('{Enter}')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Avery Synthetic' }),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/app/leads/lead-1')
+  })
+
+  it('opens the edit modal directly from a row and saves changes', async () => {
+    const user = userEvent.setup()
+    const updatedLead = { ...LEAD1, displayName: 'Avery Updated' }
+    leadMocks.update.mockResolvedValue(updatedLead)
+    leadMocks.list
+      .mockResolvedValueOnce({ items: [LEAD1], nextCursor: null })
+      .mockResolvedValue({ items: [updatedLead], nextCursor: null })
+    renderApp('/app/leads')
+
+    await screen.findAllByText('Avery Synthetic')
+    const row = screen
+      .getAllByRole('row')
+      .find((candidate) => candidate.textContent?.includes('Avery Synthetic'))
+    expect(row).toBeTruthy()
+
+    await user.click(within(row as HTMLElement).getByRole('button', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Edit lead' })).toBeInTheDocument()
+
+    const nameInput = within(dialog).getByLabelText(/^Contact name/)
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Avery Updated')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => {
+      expect(leadMocks.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          firmId: 'firm-1',
+          leadId: 'lead-1',
+          values: expect.objectContaining({ displayName: 'Avery Updated' }),
+        }),
+      )
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect((await screen.findAllByText('Avery Updated')).length).toBeGreaterThan(0)
+  })
+
+  it('shows row Edit only for leads the signed-in staff member may edit', async () => {
+    currentUser = STAFF
+    workspaceMocks.fetch.mockResolvedValue({
+      profile: {
+        ...PROFILE,
+        uid: 'staff-1',
+        email: 'staff@firmflow.test',
+        displayName: 'Staff Member',
+      },
+      firms: [{ ...FIRM, role: 'staff' }],
+    })
+    leadMocks.list.mockResolvedValue({ items: [LEAD1, LEAD2], nextCursor: null })
+    renderApp('/app/leads')
+
+    await screen.findAllByText('Avery Synthetic')
+    const assignedRow = screen
+      .getAllByRole('row')
+      .find((candidate) => candidate.textContent?.includes('Avery Synthetic')) as HTMLElement
+    const unassignedRow = screen
+      .getAllByRole('row')
+      .find((candidate) => candidate.textContent?.includes('Jordan Sample')) as HTMLElement
+
+    expect(within(assignedRow).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+    expect(within(unassignedRow).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+    expect(within(unassignedRow).getByRole('link', { name: 'Open' })).toBeInTheDocument()
+  })
+})

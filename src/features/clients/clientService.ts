@@ -1,3 +1,6 @@
+import { definedFields } from '@/lib/data/callableInput'
+import { invalidateFirmQueries } from '@/lib/data/queryKeys'
+
 import type {
   ClientStatus,
   ClientType,
@@ -207,16 +210,6 @@ export interface ConversionClientValues extends ClientFormValues {
   targetCompletionAt: string | null
 }
 
-/**
- * Firebase's callable serializer turns top-level `undefined` values into `null`.
- * Optional server schemas reject `null`, so strip unset fields before sending
- * (e.g. the onboarding queue's "all statuses" filter).
- */
-function definedFields(data: unknown): unknown {
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) return data
-  return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined))
-}
-
 async function callFunction<TOutput>(name: string, data: unknown): Promise<TOutput> {
   const [{ getFirebase }, { httpsCallable }] = await Promise.all([
     import('@/lib/firebase/client'),
@@ -405,6 +398,7 @@ export async function createOnboardingTemplate(input: {
   steps: Array<{ title: string; description: string; isRequired: boolean }>
 }): Promise<OnboardingTemplate> {
   const raw = await callFunction<{ template?: unknown }>('createOnboardingTemplate', input)
+  invalidateFirmQueries(input.firmId, ['onboarding-templates'])
   return parseTemplate(raw.template)
 }
 
@@ -417,6 +411,7 @@ export async function updateOnboardingTemplate(input: {
   status?: 'active' | 'archived'
 }): Promise<OnboardingTemplate> {
   const raw = await callFunction<{ template?: unknown }>('updateOnboardingTemplate', input)
+  invalidateFirmQueries(input.firmId, ['onboarding-templates'])
   return parseTemplate(raw.template)
 }
 
@@ -447,6 +442,7 @@ export async function convertLeadToClient(input: {
     client?: unknown
   }>('convertLeadToClient', input)
   const clientRaw = asRecord(raw.client)
+  invalidateFirmQueries(input.firmId, ['leads', 'lead-summary', 'clients', 'onboardings'])
   return {
     clientId: asString(raw.clientId, asString(clientRaw.id)),
     onboardingId: asString(raw.onboardingId, asString(clientRaw.onboardingId)),
@@ -529,6 +525,7 @@ export async function updateClient(input: {
     clientId: input.clientId,
     ...input.values,
   })
+  invalidateFirmQueries(input.firmId, ['clients'])
   return parseClient(raw.client)
 }
 
@@ -556,6 +553,7 @@ export async function updateOnboardingStep(input: {
   dueAt?: string | null
 }): Promise<OnboardingStepItem> {
   const raw = await callFunction<{ step?: unknown }>('updateOnboardingStep', input)
+  invalidateFirmQueries(input.firmId, ['clients', 'onboardings'])
   return parseStep(raw.step)
 }
 
@@ -567,6 +565,7 @@ export async function setOnboardingStepStatus(input: {
   reason?: string
 }): Promise<OnboardingItem> {
   const raw = await callFunction<{ onboarding?: unknown }>('setOnboardingStepStatus', input)
+  invalidateFirmQueries(input.firmId, ['clients', 'onboardings'])
   return parseOnboarding(raw.onboarding)
 }
 
@@ -576,6 +575,7 @@ export async function pauseOnboarding(input: {
   reason: string
 }): Promise<OnboardingItem> {
   const raw = await callFunction<{ onboarding?: unknown }>('pauseOnboarding', input)
+  invalidateFirmQueries(input.firmId, ['clients', 'onboardings'])
   return parseOnboarding(raw.onboarding)
 }
 
@@ -585,6 +585,7 @@ export async function resumeOnboarding(input: {
   reason?: string
 }): Promise<OnboardingItem> {
   const raw = await callFunction<{ onboarding?: unknown }>('resumeOnboarding', input)
+  invalidateFirmQueries(input.firmId, ['clients', 'onboardings'])
   return parseOnboarding(raw.onboarding)
 }
 
@@ -594,5 +595,6 @@ export async function cancelOnboarding(input: {
   reason: string
 }): Promise<OnboardingItem> {
   const raw = await callFunction<{ onboarding?: unknown }>('cancelOnboarding', input)
+  invalidateFirmQueries(input.firmId, ['clients', 'onboardings'])
   return parseOnboarding(raw.onboarding)
 }

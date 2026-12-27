@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+
+import { clearQueryCache } from '@/lib/data/queryCache'
 
 import { AuthContext, type AuthContextValue, type AuthStatus } from './authContext'
 import {
@@ -16,9 +18,15 @@ import {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [user, setUser] = useState<AuthUser | null>(null)
+  const lastUidRef = useRef<string | null>(null)
 
   useEffect(() => {
     const unsubscribe = subscribeToAuthChanges((nextUser) => {
+      const nextUid = nextUser?.uid ?? null
+      if (nextUid !== lastUidRef.current) {
+        clearQueryCache()
+        lastUidRef.current = nextUid
+      }
       setUser(nextUser)
       setStatus('ready')
     })
@@ -27,18 +35,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const nextUser = await signInWithEmailPassword(email, password)
+    clearQueryCache()
+    lastUidRef.current = nextUser.uid
     setUser(nextUser)
     setStatus('ready')
   }, [])
 
   const signUp = useCallback(async (email: string, password: string, displayName: string) => {
     const nextUser = await signUpWithEmailPassword(email, password, displayName)
+    clearQueryCache()
+    lastUidRef.current = nextUser.uid
     setUser(nextUser)
     setStatus('ready')
   }, [])
 
   const signOut = useCallback(async () => {
     await signOutCurrentUser()
+    clearQueryCache()
+    lastUidRef.current = null
     setUser(null)
   }, [])
 
